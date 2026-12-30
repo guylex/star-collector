@@ -1,4 +1,5 @@
 // Act-tiered cosmic mass upgrades, 10 Tiered Ship Hull Evolutions (Acts 1–5), and Big Bang Primordial Constants
+// Calibrated so costScale > powerMult per level (~8–15 hours across Universe #1 to reach The Big Bang).
 
 export const ACTS = [
   { id: 1, name: 'Act 1: Orion Spur', target: '1e3', desc: 'Collect 1,000 M☉ of stars, nebular gas & nearby remnants across the Orion Spur.' },
@@ -10,33 +11,33 @@ export const ACTS = [
 
 export const SHIP_HULLS = [
   { id: 'dart', act: 1, name: 'Voyager Dart', cost: '0', pullMult: 1.0, speedMult: 1.0, harvestMult: 1.0, desc: 'Minimalist deep-space diamond probe (Starter Hull).' },
-  { id: 'crescent', act: 1, name: 'Solar-Sail Crescent', cost: '75', pullMult: 1.2, speedMult: 1.15, harvestMult: 1.3, desc: 'Luminous curved solar wings (+15% cruise speed, +20% pull radius, ×1.3 harvest).' },
-  { id: 'lantern', act: 1, name: 'Astral Lantern Ring', cost: '550', pullMult: 1.35, speedMult: 1.3, harvestMult: 1.8, desc: 'Floating geometric halo craft (+30% cruise speed, +35% pull radius, ×1.8 harvest).' },
-  { id: 'manta', act: 2, name: 'Nebula Manta', cost: '1.2e4', pullMult: 1.5, speedMult: 1.48, harvestMult: 3.0, desc: 'Sweeping cosmic manta with twin plasma wakes (+48% speed, ×3.0 active harvest).' },
-  { id: 'astrolabe', act: 2, name: 'Celestial Astrolabe', cost: '2.5e7', pullMult: 1.68, speedMult: 1.68, harvestMult: 6.5, desc: 'Crystalline core with orbiting golden rings (+68% speed, ×6.5 active mass siphon).' },
-  { id: 'valkyrie', act: 3, name: 'Pulsar Valkyrie', cost: '8e10', pullMult: 1.88, speedMult: 1.9, harvestMult: 18.0, desc: 'Relativistic twin-lance needle with pulsar corona (+90% speed, ×18 active harvest).' },
-  { id: 'sovereign', act: 3, name: 'Quasar Sovereign', cost: '2.5e13', pullMult: 2.1, speedMult: 2.12, harvestMult: 55.0, desc: 'Accretion-disk crown vessel with polar relativistic jets (+112% speed, ×55 harvest).' },
-  { id: 'leviathan', act: 4, name: 'Void Leviathan', cost: '1.2e16', pullMult: 2.35, speedMult: 2.35, harvestMult: 180.0, desc: 'Tri-ring dark-matter hull gliding effortlessly across cosmic supervoids (×180 harvest).' },
-  { id: 'weaver', act: 4, name: 'Filament Weaver', cost: '4e19', pullMult: 2.65, speedMult: 2.6, harvestMult: 650.0, desc: 'Hyper-lattice geometric starcraft spun from golden cosmic web filaments (×650 harvest).' },
-  { id: 'singularity_ark', act: 5, name: 'Horizon Singularity Ark', cost: '1.2e22', pullMult: 3.0, speedMult: 2.9, harvestMult: 2400.0, desc: 'Ultimate pre-Big Bang vessel crowned by an event horizon and orbiting galaxies (×2,400 harvest).' }
+  { id: 'crescent', act: 1, name: 'Solar-Sail Crescent', cost: '180', pullMult: 1.2, speedMult: 1.15, harvestMult: 1.25, desc: 'Luminous curved solar wings (+15% cruise speed, +20% pull radius, ×1.25 harvest).' },
+  { id: 'lantern', act: 1, name: 'Astral Lantern Ring', cost: '750', pullMult: 1.35, speedMult: 1.3, harvestMult: 1.6, desc: 'Floating geometric halo craft (+30% cruise speed, +35% pull radius, ×1.6 harvest).' },
+  { id: 'manta', act: 2, name: 'Nebula Manta', cost: '2.5e4', pullMult: 1.5, speedMult: 1.48, harvestMult: 2.4, desc: 'Sweeping cosmic manta with twin plasma wakes (+48% speed, ×2.4 active harvest).' },
+  { id: 'astrolabe', act: 2, name: 'Celestial Astrolabe', cost: '8e7', pullMult: 1.68, speedMult: 1.68, harvestMult: 4.2, desc: 'Crystalline core with orbiting golden rings (+68% speed, ×4.2 active mass siphon).' },
+  { id: 'valkyrie', act: 3, name: 'Pulsar Valkyrie', cost: '2.5e11', pullMult: 1.88, speedMult: 1.9, harvestMult: 8.0, desc: 'Relativistic twin-lance needle with pulsar corona (+90% speed, ×8.0 active harvest).' },
+  { id: 'sovereign', act: 3, name: 'Quasar Sovereign', cost: '8e13', pullMult: 2.1, speedMult: 2.12, harvestMult: 16.0, desc: 'Accretion-disk crown vessel with polar relativistic jets (+112% speed, ×16 harvest).' },
+  { id: 'leviathan', act: 4, name: 'Void Leviathan', cost: '4e16', pullMult: 2.35, speedMult: 2.35, harvestMult: 35.0, desc: 'Tri-ring dark-matter hull gliding effortlessly across cosmic supervoids (×35 harvest).' },
+  { id: 'weaver', act: 4, name: 'Filament Weaver', cost: '8e19', pullMult: 2.65, speedMult: 2.6, harvestMult: 80.0, desc: 'Hyper-lattice geometric starcraft spun from golden cosmic web filaments (×80 harvest).' },
+  { id: 'singularity_ark', act: 5, name: 'Horizon Singularity Ark', cost: '1.5e22', pullMult: 3.0, speedMult: 2.9, harvestMult: 200.0, desc: 'Ultimate pre-Big Bang vessel crowned by an event horizon and orbiting galaxies (×200 harvest).' }
 ];
 
 export const UPGRADES = [
-  { id: 'sweep_lens', act: 1, kind: 'active', name: 'Gravitational Lantern', desc: '+45% active harvest power & visibly widens your golden attraction aura (+8 px)', baseCost: '8', costScale: 1.85, basePower: '0.45', maxLevel: 12 },
-  { id: 'warp_thrusters', act: 1, kind: 'speed', name: 'Ion-Warp Thrusters', desc: '+14% vessel cruise & void-crossing speed per level + multi-stage plasma plumes', baseCost: '15', costScale: 1.9, basePower: '0.14', maxLevel: 10 },
-  { id: 'solar_probe', act: 1, kind: 'auto', name: 'Solar-Sail Collectors', desc: 'Deploys autonomous sector-clearing drones (grows mirror efficiency up to 100% of active)', baseCost: '22', costScale: 1.78, basePower: '0.07', maxLevel: 10 },
-  { id: 'gas_siphon', act: 1, kind: 'multiplier', name: 'Nebular Gas Scoop', desc: '+50% mass from active gliding, nebular gas clouds & black holes', baseCost: '65', costScale: 2.05, basePower: '0.50', maxLevel: 10 },
-  { id: 'dyson_harvester', act: 1, kind: 'auto', name: 'Dyson Collector Wing', desc: 'Expands collector drone fleet (+2 drones/lv) & speeds up physical sector clearing', baseCost: '320', costScale: 1.95, basePower: '0.08', maxLevel: 10 },
-  { id: 'von_neumann', act: 2, kind: 'auto', name: 'Von Neumann Probes', desc: 'Long-range autonomous probes that clear distant spiral-arm sectors on the map', baseCost: '4.5e3', costScale: 2.15, basePower: '3.2', maxLevel: 12 },
-  { id: 'stellar_nursery', act: 2, kind: 'active', name: 'Nebula Condenser', desc: '×2.4 active stellar & nebular mass extraction per level across spiral arms', baseCost: '1.8e5', costScale: 2.35, basePower: '2.4', maxLevel: 12 },
-  { id: 'arm_tether', act: 2, kind: 'active', name: 'Hawking Singularity Tether', desc: '×3.2 rotational mass yield from stellar and galactic-core black holes', baseCost: '4.5e7', costScale: 2.45, basePower: '3.2', maxLevel: 12 },
-  { id: 'black_hole_forge', act: 3, kind: 'active', name: 'Quasar Accretion Forge', desc: 'Channels supermassive black hole disks into ×4.5 active & drone-mirrored harvest', baseCost: '8e10', costScale: 2.55, basePower: '4.5', maxLevel: 12 },
-  { id: 'cluster_anchor', act: 3, kind: 'auto', name: 'Cluster Gravity Anchor', desc: 'Extends collector sector-clearing reach across Andromeda & Virgo clusters', baseCost: '6e12', costScale: 2.5, basePower: '1.8e10', maxLevel: 10 },
-  { id: 'warp_conduit', act: 4, kind: 'active', name: 'Void Warp Conduit', desc: 'Bridges Cosmic Voids (×5.5 harvest) and counters Dark Energy expansion drag', baseCost: '4e15', costScale: 2.65, basePower: '5.5', maxLevel: 12 },
-  { id: 'dark_siphon', act: 4, kind: 'auto', name: 'Dark Energy Siphon', desc: 'Feeds collector fleets during deep Cosmic Web sweeps & Infinite Mode scaling', baseCost: '5e17', costScale: 2.6, basePower: '4e14', maxLevel: 10 },
-  { id: 'horizon_vault', act: 5, kind: 'active', name: 'Cosmic Horizon Vault', desc: 'Folds the observable horizon inward (×6.5 harvest per level) toward 7.5 × 10^22 M☉', baseCost: '2e20', costScale: 2.75, basePower: '6.5', maxLevel: 10 },
-  { id: 'laniakea_loom', act: 5, kind: 'active', name: 'Laniakea Gravity Loom', desc: 'Endgame megastructure weaving supercluster tides into ×9.0 mass harvest per level', baseCost: '1.5e21', costScale: 2.9, basePower: '9.0', maxLevel: 8 },
-  { id: 'planck_core', act: 5, kind: 'active', name: 'Planck Singularity Core', desc: 'Sought-after final-tier harmonic core (×14 harvest per level) preparing the Big Bang', baseCost: '1.5e22', costScale: 3.1, basePower: '14.0', maxLevel: 6 }
+  { id: 'sweep_lens', act: 1, kind: 'active', name: 'Gravitational Lantern', desc: '+22% active harvest power & visibly widens your golden attraction aura (+8 px)', baseCost: '22', costScale: 2.15, basePower: '0.22', maxLevel: 12 },
+  { id: 'warp_thrusters', act: 1, kind: 'speed', name: 'Ion-Warp Thrusters', desc: '+14% vessel cruise & void-crossing speed per level + multi-stage plasma plumes', baseCost: '30', costScale: 2.1, basePower: '0.14', maxLevel: 10 },
+  { id: 'solar_probe', act: 1, kind: 'auto', name: 'Solar-Sail Collectors', desc: 'Deploys autonomous sector-clearing drones (grows mirror efficiency up to 100% of active)', baseCost: '45', costScale: 2.1, basePower: '0.07', maxLevel: 10 },
+  { id: 'gas_siphon', act: 1, kind: 'multiplier', name: 'Nebular Gas Scoop', desc: '+35% mass from active gliding, nebular gas clouds & black holes', baseCost: '110', costScale: 2.4, basePower: '0.35', maxLevel: 10 },
+  { id: 'dyson_harvester', act: 1, kind: 'auto', name: 'Dyson Collector Wing', desc: 'Expands collector drone fleet (+2 drones/lv) & speeds up physical sector clearing', baseCost: '450', costScale: 2.3, basePower: '0.08', maxLevel: 10 },
+  { id: 'von_neumann', act: 2, kind: 'auto', name: 'Von Neumann Probes', desc: 'Long-range autonomous probes that clear distant spiral-arm sectors on the map', baseCost: '6e3', costScale: 2.5, basePower: '3.2', maxLevel: 12 },
+  { id: 'stellar_nursery', act: 2, kind: 'active', name: 'Nebula Condenser', desc: '×1.65 active stellar & nebular mass extraction per level across spiral arms', baseCost: '2.5e4', costScale: 2.8, basePower: '1.65', maxLevel: 12 },
+  { id: 'arm_tether', act: 2, kind: 'active', name: 'Hawking Singularity Tether', desc: '×1.75 rotational mass yield from stellar and galactic-core black holes', baseCost: '5e7', costScale: 3.0, basePower: '1.75', maxLevel: 12 },
+  { id: 'black_hole_forge', act: 3, kind: 'active', name: 'Quasar Accretion Forge', desc: 'Channels supermassive black hole disks into ×1.85 active & drone-mirrored harvest', baseCost: '2e11', costScale: 3.1, basePower: '1.85', maxLevel: 12 },
+  { id: 'cluster_anchor', act: 3, kind: 'auto', name: 'Cluster Gravity Anchor', desc: 'Extends collector sector-clearing reach across Andromeda & Virgo clusters', baseCost: '8e12', costScale: 2.8, basePower: '1.8e10', maxLevel: 10 },
+  { id: 'warp_conduit', act: 4, kind: 'active', name: 'Void Warp Conduit', desc: 'Bridges Cosmic Voids (×1.95 harvest) and counters Dark Energy expansion drag', baseCost: '1.5e16', costScale: 3.2, basePower: '1.95', maxLevel: 12 },
+  { id: 'dark_siphon', act: 4, kind: 'auto', name: 'Dark Energy Siphon', desc: 'Feeds collector fleets during deep Cosmic Web sweeps & Infinite Mode scaling', baseCost: '8e17', costScale: 3.0, basePower: '4e14', maxLevel: 10 },
+  { id: 'horizon_vault', act: 5, kind: 'active', name: 'Cosmic Horizon Vault', desc: 'Folds the observable horizon inward (×2.05 harvest per level) toward 7.5 × 10^22 M☉', baseCost: '4e20', costScale: 3.3, basePower: '2.05', maxLevel: 10 },
+  { id: 'laniakea_loom', act: 5, kind: 'active', name: 'Laniakea Gravity Loom', desc: 'Endgame megastructure weaving supercluster tides into ×2.15 mass harvest per level', baseCost: '2.5e21', costScale: 3.5, basePower: '2.15', maxLevel: 8 },
+  { id: 'planck_core', act: 5, kind: 'active', name: 'Planck Singularity Core', desc: 'Sought-after final-tier harmonic core (×2.35 harvest per level) preparing the Big Bang', baseCost: '1.8e22', costScale: 3.8, basePower: '2.35', maxLevel: 6 }
 ];
 
 export const COSMOLOGICAL_RULES = [

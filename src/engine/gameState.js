@@ -55,7 +55,9 @@ export class GameState {
     this.unlockedShips = ['dart'];
     this.activeShipId = 'dart';
 
-    // Incremental Automation, Collector Focus & Offline Flight Destination
+    // Incremental Automation (Post-Purchase Only), Collector Focus & Offline Flight Destination
+    this.autoPilotUnlocked = false;
+    this.autoBuyUnlocked = false;
     this.autoPilotEnabled = false;
     this.autoBuyEnabled = false;
     this.offlineDestinationId = 'orion_nebula';
@@ -239,8 +241,8 @@ export class GameState {
 
   getGlobalMultiplier() {
     let mult = new BigNum(1, 0);
-    if (this.darkMatter.gt(0)) mult = mult.mul(this.darkMatter.mul(0.22).add(1));
-    if (this.spacetime.gt(0)) mult = mult.mul(this.spacetime.mul(1.4).add(1));
+    if (this.darkMatter.gt(0)) mult = mult.mul(this.darkMatter.mul(0.35).add(1));
+    if (this.spacetime.gt(0)) mult = mult.mul(this.spacetime.mul(2.5).add(1));
     const rule = COSMOLOGICAL_RULES[this.ruleIndex] || COSMOLOGICAL_RULES[0];
     mult = mult.mul(rule.mult);
     const densityLvl = this.primordialLevels.star_density || 0;
@@ -268,17 +270,17 @@ export class GameState {
     const ship = this.getActiveShip();
 
     let base = new BigNum(1, 0);
-    base = base.mul(Math.pow(1.45, lensLvl));
-    base = base.mul(1 + ampLvl * 0.50);
-    if (nurseryLvl > 0) base = base.mul(Math.pow(2.4, nurseryLvl));
-    if (tetherLvl > 0) base = base.mul(Math.pow(3.2, tetherLvl));
-    if (forgeLvl > 0) base = base.mul(Math.pow(4.5, forgeLvl));
-    if (conduitLvl > 0) base = base.mul(Math.pow(5.5, conduitLvl));
+    base = base.mul(Math.pow(1.22, lensLvl));
+    base = base.mul(1 + ampLvl * 0.35);
+    if (nurseryLvl > 0) base = base.mul(Math.pow(1.65, nurseryLvl));
+    if (tetherLvl > 0) base = base.mul(Math.pow(1.75, tetherLvl));
+    if (forgeLvl > 0) base = base.mul(Math.pow(1.85, forgeLvl));
+    if (conduitLvl > 0) base = base.mul(Math.pow(1.95, conduitLvl));
     const loomLvl = this.getUpgradeLevel('laniakea_loom');
     const planckLvl = this.getUpgradeLevel('planck_core');
-    if (vaultLvl > 0) base = base.mul(Math.pow(6.5, vaultLvl));
-    if (loomLvl > 0) base = base.mul(Math.pow(9.0, loomLvl));
-    if (planckLvl > 0) base = base.mul(Math.pow(14.0, planckLvl));
+    if (vaultLvl > 0) base = base.mul(Math.pow(2.05, vaultLvl));
+    if (loomLvl > 0) base = base.mul(Math.pow(2.15, loomLvl));
+    if (planckLvl > 0) base = base.mul(Math.pow(2.35, planckLvl));
 
     base = base.mul(this.getGlobalMultiplier());
     base = base.mul(1 + lightLvl * 1.0);
@@ -380,7 +382,7 @@ export class GameState {
   getPendingDarkMatter() {
     if (!this.fullUniverseUnlocked || this.runStars.lt(1e4)) return new BigNum(0, 0);
     const dampLvl = this.primordialLevels.dark_dampener || 0;
-    const raw = this.runStars.div(2.5e4).pow(0.36).mul(1.5).mul(Math.pow(3.5, dampLvl)).mul(this.getCodexSetBonus('galaxies'));
+    const raw = this.runStars.div(2.5e4).pow(0.38).mul(2.0).mul(Math.pow(3.5, dampLvl)).mul(this.getCodexSetBonus('galaxies'));
     return raw.gte(1) ? raw : new BigNum(0, 0);
   }
 
@@ -399,7 +401,7 @@ export class GameState {
   getPendingSpacetime() {
     if (!this.fullUniverseUnlocked || this.runStars.lt(1e11)) return new BigNum(0, 0);
     const dampLvl = this.primordialLevels.dark_dampener || 0;
-    const raw = this.runStars.div(2e11).pow(0.32).mul(1.4).mul(Math.pow(3.5, dampLvl)).mul(this.getCodexSetBonus('galaxies'));
+    const raw = this.runStars.div(2e11).pow(0.34).mul(2.0).mul(Math.pow(3.5, dampLvl)).mul(this.getCodexSetBonus('galaxies'));
     return raw.gte(1) ? raw : new BigNum(0, 0);
   }
 
@@ -449,7 +451,33 @@ export class GameState {
     return true;
   }
 
+  unlockAutoPilot() {
+    if (!this.fullUniverseUnlocked || this.autoPilotUnlocked) return false;
+    const cost = BigNum.from('2.5e3');
+    if (this.stars.lt(cost)) return false;
+    this.stars = this.stars.sub(cost);
+    this.autoPilotUnlocked = true;
+    this.autoPilotUnlocked = Boolean(p.full);
+    this.autoBuyUnlocked = Boolean(p.full);
+    this.autoPilotEnabled = Boolean(p.full);
+    this.autoBuyEnabled = false;
+    this.save();
+    return true;
+  }
+
+  unlockAutoBuy() {
+    if (!this.fullUniverseUnlocked || this.autoBuyUnlocked) return false;
+    const cost = BigNum.from('2.5e4');
+    if (this.stars.lt(cost)) return false;
+    this.stars = this.stars.sub(cost);
+    this.autoBuyUnlocked = true;
+    this.autoBuyEnabled = true;
+    this.save();
+    return true;
+  }
+
   autoBuyCheapestUpgrade() {
+    if (!this.fullUniverseUnlocked || !this.autoBuyUnlocked) return null;
     const currentAct = this.getCurrentAct().id;
     const maxAct = currentAct + (this.fullUniverseUnlocked ? 1 : 0);
     let best = null;
@@ -578,6 +606,8 @@ export class GameState {
       distanceTraveledWorld: this.distanceTraveledWorld,
       unlockedShips: this.unlockedShips,
       activeShipId: this.activeShipId,
+      autoPilotUnlocked: this.autoPilotUnlocked,
+      autoBuyUnlocked: this.autoBuyUnlocked,
       autoPilotEnabled: this.autoPilotEnabled,
       autoBuyEnabled: this.autoBuyEnabled,
       offlineDestinationId: this.offlineDestinationId,
@@ -613,8 +643,10 @@ export class GameState {
     this.distanceTraveledWorld = data.distanceTraveledWorld || 0;
     this.unlockedShips = Array.isArray(data.unlockedShips) && data.unlockedShips.length ? data.unlockedShips : ['dart'];
     this.activeShipId = data.activeShipId || 'dart';
-    this.autoPilotEnabled = Boolean(data.autoPilotEnabled);
-    this.autoBuyEnabled = Boolean(data.autoBuyEnabled);
+    this.autoPilotUnlocked = Boolean(data.autoPilotUnlocked);
+    this.autoBuyUnlocked = Boolean(data.autoBuyUnlocked);
+    this.autoPilotEnabled = Boolean(data.autoPilotEnabled && this.autoPilotUnlocked && this.fullUniverseUnlocked);
+    this.autoBuyEnabled = Boolean(data.autoBuyEnabled && this.autoBuyUnlocked && this.fullUniverseUnlocked);
     this.offlineDestinationId = data.offlineDestinationId || 'orion_nebula';
     this.collectorFocusMode = data.collectorFocusMode || 'escort';
     this.collectorFocusTarget = (data.collectorFocusTarget && typeof data.collectorFocusTarget.x === 'number')

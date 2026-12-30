@@ -480,8 +480,21 @@ function renderSidePanel() {
     `;
     body.appendChild(vesselCard);
 
-    // Automation Suite Card (Auto-Pilot Harvester, Auto-Buy Upgrades, Orbiting Drones)
+    // Automation Suite Card — Auto-Pilot & Auto-Buy strictly available Post-Purchase (Full Game + Mass Unlock)
     const droneCount = Math.min(24, state.getUpgradeLevel('solar_probe') + state.getUpgradeLevel('dyson_harvester') * 2 + state.getUpgradeLevel('von_neumann') * 2);
+    const fullUnlocked = state.fullUniverseUnlocked;
+    const canBuyAP = fullUnlocked && !state.autoPilotUnlocked && state.stars.gte(BigNum.from('2.5e3'));
+    const canBuyAB = fullUnlocked && !state.autoBuyUnlocked && state.stars.gte(BigNum.from('2.5e4'));
+    const apLabel = !fullUnlocked
+      ? '🔒 Auto-Pilot (Post-Purchase)'
+      : (state.autoPilotUnlocked
+          ? (state.autoPilotEnabled ? '✦ Auto-Pilot: ON' : 'Auto-Pilot: OFF')
+          : 'Buy Auto-Pilot • 2.5K M☉');
+    const abLabel = !fullUnlocked
+      ? '🔒 Auto-Buy (Post-Purchase)'
+      : (state.autoBuyUnlocked
+          ? (state.autoBuyEnabled ? '⚡ Auto-Buy: ON' : 'Auto-Buy: OFF')
+          : 'Buy Auto-Buy • 25K M☉');
     const autoCard = document.createElement('div');
     autoCard.className = 'card';
     autoCard.innerHTML = `
@@ -489,13 +502,15 @@ function renderSidePanel() {
         <div class="card-title">Automation Suite</div>
         <span class="badge-lvl">${droneCount} Active Drones</span>
       </div>
-      <div class="card-sub">Let your vessel autopilot toward plotted waypoints or nearest uncollected stars and auto-invest mass into upgrades.</div>
+      <div class="card-sub">${fullUnlocked
+        ? 'Unlock & toggle Auto-Pilot and Auto-Buy modules (mirrors active play up to 100% until Infinite Mode).'
+        : 'Auto-Pilot & Auto-Buy unlock post-purchase in the Full Universe (Act 2+).'}</div>
       <div class="auto-toggle-row">
-        <button id="toggleAutoPilotBtn" class="${state.autoPilotEnabled ? 'auto-on' : ''}">
-          ${state.autoPilotEnabled ? '✦ Auto-Pilot: ON' : 'Auto-Pilot: OFF'}
+        <button id="toggleAutoPilotBtn" class="${state.autoPilotUnlocked && state.autoPilotEnabled ? 'auto-on' : (canBuyAP ? 'primary' : '')}" ${(!fullUnlocked || (!state.autoPilotUnlocked && !canBuyAP)) ? 'disabled' : ''}>
+          ${apLabel}
         </button>
-        <button id="toggleAutoBuyBtn" class="${state.autoBuyEnabled ? 'auto-on' : ''}">
-          ${state.autoBuyEnabled ? '⚡ Auto-Buy: ON' : 'Auto-Buy: OFF'}
+        <button id="toggleAutoBuyBtn" class="${state.autoBuyUnlocked && state.autoBuyEnabled ? 'auto-on' : (canBuyAB ? 'primary' : '')}" ${(!fullUnlocked || (!state.autoBuyUnlocked && !canBuyAB)) ? 'disabled' : ''}>
+          ${abLabel}
         </button>
       </div>
       <div class="section-label" style="margin-top:8px;">Collector Fleet Focus</div>
@@ -508,15 +523,31 @@ function renderSidePanel() {
     `;
     autoCard.querySelector('#toggleAutoPilotBtn').addEventListener('click', () => {
       audio.unlock();
-      state.autoPilotEnabled = !state.autoPilotEnabled;
-      state.save();
+      if (!state.fullUniverseUnlocked) return;
+      if (!state.autoPilotUnlocked) {
+        if (state.unlockAutoPilot()) {
+          audio.playUpgrade();
+          triggerShipUpgradeFX('✦ Auto-Pilot Unlocked', '#a7f3d0');
+        }
+      } else {
+        state.autoPilotEnabled = !state.autoPilotEnabled;
+        state.save();
+      }
       renderSidePanel();
       updateHUD();
     });
     autoCard.querySelector('#toggleAutoBuyBtn').addEventListener('click', () => {
       audio.unlock();
-      state.autoBuyEnabled = !state.autoBuyEnabled;
-      state.save();
+      if (!state.fullUniverseUnlocked) return;
+      if (!state.autoBuyUnlocked) {
+        if (state.unlockAutoBuy()) {
+          audio.playUpgrade();
+          triggerShipUpgradeFX('⚡ Auto-Buy Unlocked', '#a7f3d0');
+        }
+      } else {
+        state.autoBuyEnabled = !state.autoBuyEnabled;
+        state.save();
+      }
       renderSidePanel();
       updateHUD();
     });
@@ -2163,7 +2194,7 @@ function updateNavigationAndWorld(dt) {
       ship.vy += (dy / dist) * accel * pull * dt;
       state.registerActiveInput(0.02 * dt * 10);
     }
-  } else if (state.autoPilotEnabled) {
+  } else if (state.fullUniverseUnlocked && state.autoPilotUnlocked && state.autoPilotEnabled) {
     // Auto-Pilot Harvester: follow plotted waypoints first, else seek nearest uncollected star/gas/black hole
     let targetX = null, targetY = null;
     if (waypoints.length) {
@@ -2193,7 +2224,7 @@ function updateNavigationAndWorld(dt) {
   }
 
   // Auto-Buy Upgrades tick
-  if (state.autoBuyEnabled) {
+  if (state.fullUniverseUnlocked && state.autoBuyUnlocked && state.autoBuyEnabled) {
     autoBuyTimer += dt;
     if (autoBuyTimer >= 0.85) {
       autoBuyTimer = 0;
