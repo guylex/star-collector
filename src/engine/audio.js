@@ -1,4 +1,5 @@
-// 4-Track Lo-Fi Minecraft-inspired generative soundscape + independent chimes + read-once voice
+// 4-Track Lo-Fi Minecraft-inspired generative soundscape + independent chimes
+// + Queued, non-interrupting soothing voice narration with Male/Female alternation
 
 export const LOFI_TRACKS = [
   {
@@ -67,6 +68,9 @@ export const LOFI_TRACKS = [
   }
 ];
 
+const FEMALE_VOICE_HINTS = /(Natural|Neural|Online|Enhanced|Premium).*(Jenny|Aria|Ava|Emma|Sonia|Libby|Samantha|Serena|Allison|Moira|Karen|Tessa|Victoria|Michelle|Female)|Google US English|Google UK English Female|Samantha|Ava|Aria|Jenny|Emma|Sonia|Serena|Moira|Karen|Zira|Victoria|Allison/i;
+const MALE_VOICE_HINTS = /(Natural|Neural|Online|Enhanced|Premium).*(Guy|Andrew|Brian|Ryan|Christopher|Eric|Steffan|Daniel|Oliver|Arthur|Alex|Male)|Google UK English Male|Daniel|Guy|Andrew|Brian|Ryan|Oliver|Arthur|Alex|David|Mark|Christopher|Thomas/i;
+
 export class CosmicAudio {
   constructor() {
     this.ctx = null;
@@ -76,11 +80,26 @@ export class CosmicAudio {
     this.musicEnabled = true;
     this.collectSfxEnabled = true;
     this.voiceEnabled = true;
+    this.voiceMode = 'alternate'; // 'alternate' | 'female' | 'male'
+    this.nextGender = 'female';
+    this.speechQueue = [];
+    this.isSpeaking = false;
+    this.speechGapTimer = null;
+    this.cachedVoices = [];
     this.ambientStarted = false;
     this.trackIndex = 0;
     this.chordIndex = 0;
     this.stepsInTrack = 0;
     this.onTrackChange = null;
+    this.onSpeechStateChange = null;
+
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      const refresh = () => {
+        try { this.cachedVoices = window.speechSynthesis.getVoices() || []; } catch (_) {}
+      };
+      refresh();
+      try { window.speechSynthesis.addEventListener('voiceschanged', refresh); } catch (_) {}
+    }
   }
 
   getCurrentTrack() {
@@ -93,6 +112,111 @@ export class CosmicAudio {
     this.stepsInTrack = 0;
     if (this.onTrackChange) this.onTrackChange(this.getCurrentTrack());
     return this.getCurrentTrack();
+  }
+
+  setVoiceMode(mode) {
+    if (['alternate', 'female', 'male'].includes(mode)) {
+      this.voiceMode = mode;
+    }
+    return this.voiceMode;
+  }
+
+  pickSoothingVoice(desiredGender) {
+    const voices = (this.cachedVoices && this.cachedVoices.length)
+      ? this.cachedVoices
+      : (typeof window !== 'undefined' && 'speechSynthesis' in window ? window.speechSynthesis.getVoices() : []);
+    const enVoices = voices.filter((v) => /^en/i.test(v.lang));
+    if (!enVoices.length) return voices[0] || null;
+
+    const hint = desiredGender === 'male' ? MALE_VOICE_HINTS : FEMALE_VOICE_HINTS;
+    const otherHint = desiredGender === 'male' ? FEMALE_VOICE_HINTS : MALE_VOICE_HINTS;
+
+    const scoreVoice = (v) => {
+      let s = 0;
+      const n = v.name || '';
+      if (/en[-_](US|GB|AU|IE)/i.test(v.lang)) s += 8;
+      if (/(Natural|Neural|Online|Enhanced|Premium|Wavenet|Studio)/i.test(n)) s += 26;
+      if (/Google/i.test(n)) s += 14;
+      if (/(Samantha|Daniel|Ava|Aria|Guy|Jenny|Andrew|Brian|Emma|Sonia|Oliver|Serena|Moira|Karen)/i.test(n)) s += 12;
+      if (hint.test(n)) s += 30;
+      else if (otherHint.test(n)) s -= 18;
+      if (/(Compact|eSpeak|Fred|Albert|Bells|Boing|Whisper|Zarvox|Trinoids)/i.test(n)) s -= 40;
+      return s;
+    };
+
+    const sorted = [...enVoices].sort((a, b) => scoreVoice(b) - scoreVoice(a));
+    return sorted[0] || enVoices[0];
+  }
+
+  // Enqueues narration without cutting off currently playing facts unless interrupt=true
+  speak(text, force = false, interrupt = false) {
+    if ((!this.voiceEnabled && !force) || !text || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const cleanText = String(text).replace(/\s+/g, ' ').trim();
+    if (!cleanText) return;
+
+    if (interrupt) {
+      this.stopSpeech();
+    } else if (this.speechQueue.includes(cleanText)) {
+      return;
+    }
+
+    this.speechQueue.push(cleanText);
+    if (!this.isSpeaking) {
+      this._drainSpeechQueue();
+    }
+  }
+
+  _drainSpeechQueue() {
+    if (this.isSpeaking || !this.speechQueue.length) return;
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+
+    const nextText = this.speechQueue.shift();
+    const gender = this.voiceMode === 'alternate' ? this.nextGender : this.voiceMode;
+    if (this.voiceMode === 'alternate') {
+      this.nextGender = this.nextGender === 'female' ? 'male' : 'female';
+    }
+
+    try {
+      const utter = new SpeechSynthesisUtterance(nextText);
+      const chosen = this.pickSoothingVoice(gender);
+      if (chosen) utter.voice = chosen;
+      // Calm, realistic, soothing delivery
+      utter.rate = 0.89;
+      utter.pitch = gender === 'male' ? 0.92 : 0.98;
+      utter.volume = 0.88;
+
+      this.isSpeaking = true;
+      if (this.onSpeechStateChange) this.onSpeechStateChange(true, this.speechQueue.length);
+
+      const finish = () => {
+        this.isSpeaking = false;
+        if (this.onSpeechStateChange) this.onSpeechStateChange(false, this.speechQueue.length);
+        if (this.speechQueue.length > 0) {
+          this.speechGapTimer = setTimeout(() => this._drainSpeechQueue(), 520);
+        }
+      };
+
+      utter.onend = finish;
+      utter.onerror = finish;
+      window.speechSynthesis.speak(utter);
+    } catch (_) {
+      this.isSpeaking = false;
+    }
+  }
+
+  stopSpeech() {
+    this.speechQueue = [];
+    this.isSpeaking = false;
+    if (this.speechGapTimer) {
+      clearTimeout(this.speechGapTimer);
+      this.speechGapTimer = null;
+    }
+    try {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    } catch (_) {}
+    if (this.onSpeechStateChange) this.onSpeechStateChange(false, 0);
   }
 
   unlock() {
@@ -180,30 +304,6 @@ export class CosmicAudio {
     return this.voiceEnabled;
   }
 
-  speak(text, force = false) {
-    if ((!this.voiceEnabled && !force) || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    try {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.rate = 0.92;
-      utter.pitch = 0.96;
-      utter.volume = 0.85;
-      const voices = window.speechSynthesis.getVoices();
-      const preferred = voices.find((v) => /en[-_](US|GB)/i.test(v.lang) && /(Natural|Samantha|Daniel|Google|Aria)/i.test(v.name))
-        || voices.find((v) => /^en/i.test(v.lang));
-      if (preferred) utter.voice = preferred;
-      window.speechSynthesis.speak(utter);
-    } catch (_) {}
-  }
-
-  stopSpeech() {
-    try {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
-    } catch (_) {}
-  }
-
   scheduleAmbientLoop() {
     const playStep = () => {
       const track = this.getCurrentTrack();
@@ -223,7 +323,6 @@ export class CosmicAudio {
           }, 1100 + i * 2000 + Math.random() * 1100);
         }
 
-        // Smoothly rotate to the next lo-fi track every ~12 bars (~75-90s)
         if (this.stepsInTrack >= 12) {
           this.nextTrack();
         }
@@ -295,7 +394,31 @@ export class CosmicAudio {
     if (!this.collectSfxEnabled || !this.ctx) return;
     const t = this.getCurrentTrack();
     const idx = Math.floor(step + Math.random() * 2) % t.scale.length;
-    this.playFeltNote(t.scale[idx], 0.04, 0.9, this.sfxBus, t);
+    this.playFeltNote(t.scale[idx], 0.038, 0.9, this.sfxBus, t);
+  }
+
+  playGasHarvest() {
+    if (!this.collectSfxEnabled || !this.ctx) return;
+    const t = this.getCurrentTrack();
+    this.playFeltNote(t.scale[0] * 0.5, 0.045, 1.5, this.sfxBus, t);
+    setTimeout(() => this.playFeltNote(t.scale[2], 0.032, 1.3, this.sfxBus, t), 120);
+  }
+
+  playBlackHoleHarvest() {
+    if (!this.collectSfxEnabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(110, now);
+    osc.frequency.exponentialRampToValueAtTime(48, now + 1.1);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.08, now + 0.14);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 1.2);
+    osc.connect(g);
+    g.connect(this.sfxBus);
+    osc.start(now);
+    osc.stop(now + 1.25);
   }
 
   playUpgrade() {

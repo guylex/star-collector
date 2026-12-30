@@ -2,14 +2,17 @@ import { GameState } from './engine/gameState.js';
 import { CosmicAudio } from './engine/audio.js';
 import { CODEX_ENTRIES, CODEX_SETS, TELESCOPE_IMAGES } from './data/codex.js';
 import { UPGRADES, SHIP_HULLS, COSMOLOGICAL_RULES, PRIMORDIAL_UPGRADES } from './data/upgrades.js';
-import { COSMIC_REGIONS, getRegionAt, getStarsInCell, CELL_SIZE } from './data/regions.js';
+import { COSMIC_REGIONS, getRegionAt, getObjectsInCell, isVoidAt, CELL_SIZE } from './data/regions.js';
 
 const state = new GameState();
 const audio = new CosmicAudio();
 
 let activeTab = 'upgrades';
 let drawerOpen = false;
+let settingsOpen = false;
 let mapOpen = false;
+let mapZoomMode = 'local'; // 'local' | 'galaxy' | 'cosmic'
+let mapCustomScale = null;
 let zenMode = false;
 let gameEntered = false;
 let lastToastEntry = null;
@@ -28,6 +31,7 @@ backdropImg.src = TELESCOPE_IMAGES.backdrop;
 const ship = { x: 0, y: 0, vx: 0, vy: 0, angle: -Math.PI / 2 };
 const cam = { x: 0, y: 0 };
 const trail = [];
+const mapHistory = [{ x: 0, y: 0 }];
 const keys = {};
 const pointer = { screenX: -999, screenY: -999, down: false, active: false };
 
@@ -36,18 +40,19 @@ let landmarks = [];
 let particles = [];
 let floaters = [];
 let anomaly = null;
-let anomalyCooldown = 18;
+let anomalyCooldown = 20;
 let toastTimer = null;
 let bigBangFlash = 0;
 let harvestNoteCounter = 0;
 
 function spawnLandmarks() {
-  // Placed in their scientifically appropriate regions on the map
   const placements = [
     { id: 'orion_nebula', x: 340, y: -210 },       // Orion Spur
-    { id: 'crab_nebula', x: -390, y: -790 },       // Perseus Arm
-    { id: 'pillars_creation', x: 260, y: 880 },    // Sagittarius-Carina Arm
-    { id: 'andromeda', x: 1650, y: -2100 }         // Andromeda Corridor
+    { id: 'crab_nebula', x: -390, y: -880 },       // Perseus Arm
+    { id: 'pillars_creation', x: 260, y: 940 },    // Sagittarius-Carina Arm
+    { id: 'sagittarius_a', x: 120, y: 1850 },      // Milky Way Core Black Hole
+    { id: 'andromeda', x: 1850, y: -2350 },        // Andromeda Corridor (across Intergalactic Void)
+    { id: 'm87_powehi', x: -2600, y: -3300 }       // Virgo Cluster Supermassive Black Hole
   ];
   landmarks = placements.map((p) => {
     const entry = CODEX_ENTRIES.find((e) => e.id === p.id) || CODEX_ENTRIES[0];
@@ -57,12 +62,12 @@ function spawnLandmarks() {
 
 function initCosmos() {
   bgDust = [];
-  for (let i = 0; i < 180; i++) {
+  for (let i = 0; i < 165; i++) {
     bgDust.push({
       x: (Math.random() - 0.5) * 2600,
       y: (Math.random() - 0.5) * 2600,
-      r: 0.6 + Math.random() * 1.4,
-      parallax: 0.08 + Math.random() * 0.28,
+      r: 0.6 + Math.random() * 1.35,
+      parallax: 0.08 + Math.random() * 0.24,
       twinkle: Math.random() * Math.PI * 2
     });
   }
@@ -79,9 +84,17 @@ function resizeCanvas() {
   if (mapOpen) renderStarMap();
 }
 
+function toggleSettings(force = null) {
+  settingsOpen = force !== null ? force : !settingsOpen;
+  document.getElementById('settingsPopover').classList.toggle('open', settingsOpen);
+  document.getElementById('settingsBtn').classList.toggle('active-tab-pill', settingsOpen);
+  if (settingsOpen) closeDrawer();
+}
+
 function openDrawer(tab) {
   activeTab = tab;
   drawerOpen = true;
+  toggleSettings(false);
   document.getElementById('sideDrawer').classList.add('open');
   syncTabButtons();
   renderSidePanel();
@@ -98,6 +111,7 @@ function toggleMap(forceState = null) {
   document.getElementById('mapOverlay').classList.toggle('open', mapOpen);
   if (mapOpen) {
     closeDrawer();
+    toggleSettings(false);
     renderStarMap();
   }
 }
@@ -107,9 +121,7 @@ function syncTabButtons() {
     b.classList.toggle('active-tab-pill', b.dataset.tab === activeTab);
   });
   document.getElementById('openUpgradesBtn').classList.toggle('active-tab-pill', drawerOpen && activeTab === 'upgrades');
-  document.getElementById('openPrestigeBtn').classList.toggle('active-tab-pill', drawerOpen && activeTab === 'prestige');
   document.getElementById('openCodexBtn').classList.toggle('active-tab-pill', drawerOpen && activeTab === 'codex');
-  document.getElementById('openSavesBtn').classList.toggle('active-tab-pill', drawerOpen && activeTab === 'saves');
 }
 
 function showRegionTransition(region) {
@@ -148,21 +160,27 @@ function showModal(title, bodyHtml, buttons, photoUrl = null) {
   backdrop.classList.add('open');
 }
 
+function buildEntryNarration(entry) {
+  const hist = entry.history ? ` ${entry.history}` : '';
+  return `${entry.name}. ${entry.category}, ${entry.distance}. ${entry.fact}${hist}`;
+}
+
 function openTelescopeObservation(entry, fromWorld = false) {
   const photoUrl = TELESCOPE_IMAGES[entry.photoKey] || TELESCOPE_IMAGES.backdrop;
-  const narration = `${entry.name}. ${entry.category}, located at ${entry.distance}. ${entry.fact}`;
-  // Auto-read ONLY once when first discovered; manual Codex selection or Listen button always reads
-  if (!fromWorld) {
-    // Opened explicitly from Codex/Toast -> only read if user clicks Listen (or first time)
-  } else if (audio.voiceEnabled && state.shouldAutoNarrate(entry.id)) {
-    audio.speak(narration);
+  const narration = buildEntryNarration(entry);
+  if (fromWorld && audio.voiceEnabled && state.shouldAutoNarrate(entry.id)) {
+    // Queue without cutting off any ongoing narration!
+    audio.speak(narration, false, false);
   }
+  const histBlock = entry.history
+    ? `<br><br><b>History &amp; Lore:</b> ${entry.history}`
+    : '';
   showModal(
     `${entry.name} — Telescope Observation`,
-    `<b>${entry.category}</b> • ${entry.distance}<br><br>${entry.fact}`,
+    `<b>${entry.category}</b> • ${entry.distance}<br><br>${entry.fact}${histBlock}`,
     [
-      { label: 'Listen', keepOpen: true, onClick: () => audio.speak(narration, true) },
-      { label: fromWorld ? 'Continue Drifting' : 'Close', cls: 'primary', onClick: () => audio.stopSpeech() }
+      { label: 'Listen', keepOpen: true, onClick: () => audio.speak(narration, true, true) },
+      { label: fromWorld ? 'Continue Drifting' : 'Close', cls: 'primary' }
     ],
     photoUrl
   );
@@ -173,15 +191,15 @@ function showDiscoveryToast(entry) {
   const toast = document.getElementById('discoveryToast');
   document.getElementById('toastEyebrow').textContent = `Cosmic Discovery • ${entry.category} (${entry.distance})`;
   document.getElementById('toastTitle').textContent = entry.name;
-  document.getElementById('toastFact').textContent = entry.fact;
+  document.getElementById('toastFact').textContent = entry.history ? `${entry.fact} ${entry.history}` : entry.fact;
   toast.classList.add('show');
   audio.playDiscovery();
-  // Read automatically ONLY ONCE per Codex entry
+  // Read automatically ONLY ONCE per Codex entry, queued so voices never cut each other off
   if (audio.voiceEnabled && gameEntered && state.shouldAutoNarrate(entry.id)) {
-    audio.speak(`${entry.name}. ${entry.fact}`);
+    audio.speak(buildEntryNarration(entry), false, false);
   }
   if (toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.classList.remove('show'), 8000);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), 8500);
 }
 
 function spawnStardustBurst(wx, wy, color, count = 9) {
@@ -203,8 +221,8 @@ function checkFreeSectionModal() {
   if (!state.fullUniverseUnlocked && state.lifetimeStars.gte(1000) && !state.freeCapReachedNotified) {
     state.freeCapReachedNotified = true;
     showModal(
-      'Local Neighborhood Complete — 1,000 Stars Gathered',
-      'You completed the peaceful ~25-minute free Act 1 arc in the Orion Spur and lit up your first Dyson Harvester. On Steam and Mobile, the camera zooms out here to reveal the <b>Milky Way (10<sup>11</sup> stars)</b>.<br><br>Unlock the full cosmos below to continue drifting through Acts 2–5 and The Big Bang.',
+      'Orion Spur Complete — 1,000 M☉ Gathered',
+      'You completed the peaceful ~25-minute free Act 1 arc in the Orion Spur and lit up your first Dyson Harvester. On Steam and Mobile, the camera zooms out here to reveal the <b>Milky Way (10<sup>11</sup> M☉)</b>.<br><br>Unlock the full cosmos below to continue drifting across spiral arms, black holes, and voids toward 7.5 × 10<sup>22</sup> M☉.',
       [
         { label: 'Keep Drifting in Act 1' },
         {
@@ -241,7 +259,6 @@ function renderSidePanel() {
   body.innerHTML = '';
 
   if (activeTab === 'upgrades') {
-    // Ship Hull Evolution Section
     const shipLbl = document.createElement('div');
     shipLbl.className = 'section-label';
     shipLbl.textContent = 'Vessel Hull Shapes (Progress & Equip)';
@@ -257,13 +274,13 @@ function renderSidePanel() {
       card.innerHTML = `
         <div class="card-row">
           <div class="card-title">${hull.name}</div>
-          <span class="badge-lvl">${equipped ? 'EQUIPPED' : (unlocked ? 'OWNED' : `${cost.format()} Stars`)}</span>
+          <span class="badge-lvl">${equipped ? 'EQUIPPED' : (unlocked ? 'OWNED' : `${cost.format()} M☉`)}</span>
         </div>
         <div class="card-sub">${hull.desc}</div>
         <div class="card-row">
           <span class="card-sub">Hull Perk</span>
           <button class="${equipped ? 'gold' : (unlocked || canBuy ? 'primary' : '')}" ${(!unlocked && !canBuy) || equipped ? 'disabled' : ''}>
-            ${equipped ? 'Active Hull' : (unlocked ? 'Equip Shape' : `Evolve • ${cost.format()}`)}
+            ${equipped ? 'Active Hull' : (unlocked ? 'Equip Shape' : `Evolve • ${cost.format()} M☉`)}
           </button>
         </div>
       `;
@@ -279,7 +296,7 @@ function renderSidePanel() {
 
     const upgLbl = document.createElement('div');
     upgLbl.className = 'section-label';
-    upgLbl.textContent = 'Cosmic Upgrades & Harvesters';
+    upgLbl.textContent = 'Cosmic Mass Upgrades & Harvesters';
     body.appendChild(upgLbl);
 
     const currentAct = state.getCurrentAct().id;
@@ -298,9 +315,9 @@ function renderSidePanel() {
         </div>
         <div class="card-sub">${u.desc}</div>
         <div class="card-row">
-          <span class="card-sub">Act ${u.act} • ${u.kind === 'auto' ? `+${u.basePower}/s base` : u.kind}</span>
+          <span class="card-sub">Act ${u.act} • ${u.kind === 'auto' ? `+${u.basePower} M☉/s` : u.kind}</span>
           <button class="${canBuy ? 'primary' : ''}" ${canBuy ? '' : 'disabled'}>
-            ${lockedByDemo ? 'Full Game' : (lvl >= u.maxLevel ? 'MAX' : `Buy • ${cost.format()}`)}
+            ${lockedByDemo ? 'Full Game' : (lvl >= u.maxLevel ? 'MAX' : `Buy • ${cost.format()} M☉`)}
           </button>
         </div>
       `;
@@ -322,7 +339,7 @@ function renderSidePanel() {
         <div class="card-title">Supernova Collapse (Act 2)</div>
         <span class="badge-lvl">${state.darkMatter.format()} DM</span>
       </div>
-      <div class="card-sub">Reset Acts 1–2 harvesters for Dark Matter (+50% all output per DM). Requires 10K run stars.</div>
+      <div class="card-sub">Reset Acts 1–2 harvesters for Dark Matter (+50% all mass yield per DM). Requires 10K run M☉.</div>
       <div class="card-row">
         <span class="card-sub">Pending: +${dmGain.format()} Dark Matter</span>
         <button class="${dmGain.gte(1) ? 'primary' : ''}" ${dmGain.gte(1) ? '' : 'disabled'}>Collapse</button>
@@ -341,7 +358,7 @@ function renderSidePanel() {
         <div class="card-title">Singularity (Act 3)</div>
         <span class="badge-lvl">${state.spacetime.format()} ST</span>
       </div>
-      <div class="card-sub">Reset stars & Dark Matter for Spacetime Curvature (×4 scaling). Requires 100B run stars.</div>
+      <div class="card-sub">Reset mass &amp; Dark Matter for Spacetime Curvature (×4 scaling). Requires 100B run M☉.</div>
       <div class="card-row">
         <span class="card-sub">Pending: +${stGain.format()} Spacetime</span>
         <button class="${stGain.gte(1) ? 'primary' : ''}" ${stGain.gte(1) ? '' : 'disabled'}>Enter Singularity</button>
@@ -361,7 +378,7 @@ function renderSidePanel() {
         <span class="badge-lvl">${state.primordialConstants} Constants</span>
       </div>
       <div class="card-sub"><b>Active Rule:</b> ${rule.name} — ${rule.desc}</div>
-      <div class="card-sub">Next Big Bang Target: <b>${state.getUniverseTarget().format()} stars</b></div>
+      <div class="card-sub">Next Big Bang Target: <b>${state.getUniverseTarget().format()} M☉</b></div>
     `;
     body.appendChild(bbCard);
 
@@ -416,6 +433,7 @@ function renderSidePanel() {
             </div>
             <img class="codex-thumb" src="${photoUrl}" alt="${entry.name}" />
             <div class="card-sub"><b>${entry.category}:</b> ${entry.fact}</div>
+            ${entry.history ? `<div class="history-box"><b>History &amp; Myth:</b> ${entry.history}</div>` : ''}
             <div class="card-row">
               <button class="inspect-btn">High-Res Photo</button>
               <button class="listen-btn">Listen</button>
@@ -424,12 +442,12 @@ function renderSidePanel() {
           eCard.querySelector('.codex-thumb').addEventListener('click', () => openTelescopeObservation(entry, false));
           eCard.querySelector('.inspect-btn').addEventListener('click', () => openTelescopeObservation(entry, false));
           eCard.querySelector('.listen-btn').addEventListener('click', () => {
-            audio.speak(`${entry.name}. ${entry.category}, ${entry.distance}. ${entry.fact}`, true);
+            audio.speak(buildEntryNarration(entry), true, true);
           });
         } else {
           eCard.innerHTML = `
             <div class="card-row"><div class="card-title">??? (Undiscovered)</div><span class="card-sub">Act ${entry.act}</span></div>
-            <div class="card-sub">Collect ${entry.unlockStars} stars to unlock telescope imagery & narration.</div>
+            <div class="card-sub">Gather ${entry.unlockMass} M☉ to unlock science, discovery history &amp; telescope photo.</div>
           `;
         }
         body.appendChild(eCard);
@@ -480,7 +498,7 @@ function renderSidePanel() {
             <div class="card-title">${slot.saveName}</div>
             <span class="badge-lvl">Cycle #${slot.universeCycle || 1}</span>
           </div>
-          <div class="card-sub">${BigNum.from(slot.stars).format()} stars • ${(slot.collectedStarIds || []).length} cleared • ${dtStr}</div>
+          <div class="card-sub">${BigNum.from(slot.stars).format()} M☉ • ${(slot.collectedStarIds || []).length} objects cleared • ${dtStr}</div>
           <div class="card-row">
             <button class="primary load-slot-btn">Load</button>
             <button class="dl-slot-btn">Export .json</button>
@@ -506,12 +524,12 @@ function renderSidePanel() {
     resetCard.className = 'card';
     resetCard.innerHTML = `
       <div class="card-row">
-        <div class="card-sub">Start over from 0 stars (keeps named saves).</div>
+        <div class="card-sub">Start over from 0 M☉ (keeps named saves).</div>
         <button id="drawerResetBtn">Reset Active Run</button>
       </div>
     `;
     resetCard.querySelector('#drawerResetBtn').addEventListener('click', () => {
-      showModal('Reset Active Run?', 'This clears your current autosave and restores uncollected stars from 0. Your named save slots remain safe.', [
+      showModal('Reset Active Run?', 'This clears your current autosave and restores uncollected stars, nebular gas & black holes from 0 M☉.', [
         { label: 'Cancel' },
         {
           label: 'Reset Run',
@@ -519,6 +537,8 @@ function renderSidePanel() {
           onClick: () => {
             state.resetAll(true);
             ship.x = 0; ship.y = 0; cam.x = 0; cam.y = 0;
+            mapHistory.length = 0;
+            mapHistory.push({ x: 0, y: 0 });
             renderSidePanel();
             updateHUD();
           }
@@ -529,105 +549,259 @@ function renderSidePanel() {
   }
 }
 
+function getEffectiveMapScale(mw, mh) {
+  if (mapCustomScale) return mapCustomScale;
+  const minDim = Math.min(mw, mh);
+  if (mapZoomMode === 'local') return minDim / 1700;     // Mirrors surrounding sky directly!
+  if (mapZoomMode === 'galaxy') return minDim / 5200;    // Full Milky Way spiral arms
+  return minDim / 10800;                                 // Local Group & Cosmic Web
+}
+
 function renderStarMap() {
   if (!mapCanvas) return;
   const wrap = mapCanvas.parentElement;
-  const mw = wrap.clientWidth || 560;
-  const mh = wrap.clientHeight || 520;
+  const mw = wrap.clientWidth || 580;
+  const mh = wrap.clientHeight || 540;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   mapCanvas.width = Math.floor(mw * dpr);
   mapCanvas.height = Math.floor(mh * dpr);
   mapCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  mapCtx.fillStyle = '#040714';
+  mapCtx.fillStyle = '#030612';
   mapCtx.fillRect(0, 0, mw, mh);
 
   const cx = mw / 2;
   const cy = mh / 2;
-  const mapScale = Math.min(mw, mh) / 7600; // fits up to ~3800 world units cleanly
-
-  // Draw concentric astronomical regions
-  const rings = [
-    { r: 680, label: 'Orion Spur', color: 'rgba(125,211,252,0.32)' },
-    { r: 1480, label: 'Perseus / Sagittarius Arms', color: 'rgba(167,139,250,0.28)' },
-    { r: 2350, label: 'Scutum–Centaurus / Outer Arm', color: 'rgba(244,114,182,0.25)' },
-    { r: 3400, label: 'Local Group (Andromeda)', color: 'rgba(52,211,153,0.22)' }
-  ];
-  rings.forEach((ring) => {
-    const pxR = ring.r * mapScale;
-    mapCtx.strokeStyle = ring.color;
-    mapCtx.lineWidth = 1.2;
-    mapCtx.beginPath();
-    mapCtx.arc(cx, cy, pxR, 0, Math.PI * 2);
-    mapCtx.stroke();
-    mapCtx.fillStyle = 'rgba(203, 213, 225, 0.58)';
-    mapCtx.font = '600 10px Inter, sans-serif';
-    mapCtx.textAlign = 'center';
-    mapCtx.fillText(ring.label, cx, cy - pxR + 12);
+  const scale = getEffectiveMapScale(mw, mh);
+  // Center map directly on the player's ship so it mirrors the real stars around you!
+  const worldToMap = (wx, wy) => ({
+    x: cx + (wx - ship.x) * scale,
+    y: cy + (wy - ship.y) * scale
   });
 
-  // Render nearby persistent cells: bright dots for uncollected, faint rings for permanently cleared stars
-  const shipGx = Math.floor(ship.x / CELL_SIZE);
-  const shipGy = Math.floor(ship.y / CELL_SIZE);
-  for (let gx = shipGx - 6; gx <= shipGx + 6; gx++) {
-    for (let gy = shipGy - 6; gy <= shipGy + 6; gy++) {
-      const stars = getStarsInCell(gx, gy);
-      for (const s of stars) {
-        const mx = cx + s.x * mapScale;
-        const my = cy + s.y * mapScale;
-        if (mx < 0 || mx > mw || my < 0 || my > mh) continue;
+  // Soft logarithmic spiral arm ribbons in the Milky Way (not a grid!)
+  mapCtx.save();
+  for (let arm = 0; arm < 2; arm++) {
+    mapCtx.strokeStyle = arm === 0 ? 'rgba(125, 211, 252, 0.11)' : 'rgba(196, 181, 253, 0.10)';
+    mapCtx.lineWidth = Math.max(8, 220 * scale);
+    mapCtx.lineCap = 'round';
+    mapCtx.beginPath();
+    for (let step = 0; step <= 60; step++) {
+      const r = 240 + (step / 60) * 2180;
+      const logR = Math.log(r / 220);
+      const theta = (3.35 * logR) / 2 + arm * Math.PI;
+      const pt = worldToMap(Math.cos(theta) * r, Math.sin(theta) * r);
+      if (step === 0) mapCtx.moveTo(pt.x, pt.y);
+      else mapCtx.lineTo(pt.x, pt.y);
+    }
+    mapCtx.stroke();
+  }
+  mapCtx.restore();
+
+  // Subtle boundary contours for Milky Way Rim & Intergalactic Void
+  const solPt = worldToMap(0, 0);
+  const contours = [
+    { r: 2450, label: 'Milky Way Rim → Intergalactic Void', color: 'rgba(125, 211, 252, 0.18)' },
+    { r: 3650, label: 'Laniakea & Cosmic Web Filaments', color: 'rgba(52, 211, 153, 0.16)' }
+  ];
+  contours.forEach((c) => {
+    const pxR = c.r * scale;
+    mapCtx.strokeStyle = c.color;
+    mapCtx.lineWidth = 1;
+    mapCtx.setLineDash([5, 6]);
+    mapCtx.beginPath();
+    mapCtx.arc(solPt.x, solPt.y, pxR, 0, Math.PI * 2);
+    mapCtx.stroke();
+    mapCtx.setLineDash([]);
+    if (pxR > 70 && pxR < 1600) {
+      mapCtx.fillStyle = 'rgba(163, 182, 217, 0.55)';
+      mapCtx.font = '600 10px Inter, sans-serif';
+      mapCtx.textAlign = 'center';
+      mapCtx.fillText(c.label, solPt.x, solPt.y - pxR + 14);
+    }
+  });
+
+  // Render exact deterministic stars, nebular gas clouds & black holes visible in map bounds
+  const halfSpanX = (mw / 2) / scale + CELL_SIZE;
+  const halfSpanY = (mh / 2) / scale + CELL_SIZE;
+  const minGx = Math.floor((ship.x - halfSpanX) / CELL_SIZE);
+  const maxGx = Math.floor((ship.x + halfSpanX) / CELL_SIZE);
+  const minGy = Math.floor((ship.y - halfSpanY) / CELL_SIZE);
+  const maxGy = Math.floor((ship.y + halfSpanY) / CELL_SIZE);
+  // Cap cell sweep at wide cosmic zoom to stay silky-smooth 60fps
+  const cellStep = (maxGx - minGx) > 26 ? 2 : 1;
+
+  for (let gx = minGx; gx <= maxGx; gx += cellStep) {
+    for (let gy = minGy; gy <= maxGy; gy += cellStep) {
+      const objs = getObjectsInCell(gx, gy);
+
+      // Nebular Gas Clouds
+      for (const g of objs.gas) {
+        if (state.collectedStarIds.has(g.id)) continue;
+        const p = worldToMap(g.x, g.y);
+        if (p.x < -30 || p.x > mw + 30 || p.y < -30 || p.y > mh + 30) continue;
+        const gr = Math.max(4, g.r * scale);
+        const grad = mapCtx.createRadialGradient(p.x, p.y, 0.5, p.x, p.y, gr);
+        grad.addColorStop(0, g.inner);
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        mapCtx.fillStyle = grad;
+        mapCtx.beginPath();
+        mapCtx.arc(p.x, p.y, gr, 0, Math.PI * 2);
+        mapCtx.fill();
+      }
+
+      // Stars (mirroring exact color & size around player!)
+      for (const s of objs.stars) {
+        const p = worldToMap(s.x, s.y);
+        if (p.x < -4 || p.x > mw + 4 || p.y < -4 || p.y > mh + 4) continue;
         if (state.collectedStarIds.has(s.id)) {
-          // Cleared star footprint
-          mapCtx.fillStyle = 'rgba(52, 211, 153, 0.25)';
-          mapCtx.fillRect(mx - 1, my - 1, 2, 2);
-        } else {
-          mapCtx.fillStyle = 'rgba(255, 255, 255, 0.65)';
-          mapCtx.fillRect(mx - 0.8, my - 0.8, 1.6, 1.6);
+          // Very subtle cleared footprint in Local Sky view
+          if (mapZoomMode === 'local') {
+            mapCtx.fillStyle = 'rgba(52, 211, 153, 0.22)';
+            mapCtx.beginPath();
+            mapCtx.arc(p.x, p.y, 1.3, 0, Math.PI * 2);
+            mapCtx.fill();
+          }
+          continue;
         }
+        const sr = Math.max(1.1, Math.min(3.4, s.r * scale * 2.2));
+        mapCtx.fillStyle = s.core;
+        mapCtx.beginPath();
+        mapCtx.arc(p.x, p.y, sr, 0, Math.PI * 2);
+        mapCtx.fill();
+      }
+
+      // Black Holes
+      for (const bh of objs.blackHoles) {
+        if (state.collectedStarIds.has(bh.id)) continue;
+        const p = worldToMap(bh.x, bh.y);
+        if (p.x < -12 || p.x > mw + 12 || p.y < -12 || p.y > mh + 12) continue;
+        const br = Math.max(3, bh.r * scale * 1.4);
+        mapCtx.strokeStyle = bh.supermassive ? '#fde68a' : '#fb923c';
+        mapCtx.lineWidth = 1.6;
+        mapCtx.beginPath();
+        mapCtx.arc(p.x, p.y, br + 1.5, 0, Math.PI * 2);
+        mapCtx.stroke();
+        mapCtx.fillStyle = '#000';
+        mapCtx.beginPath();
+        mapCtx.arc(p.x, p.y, br * 0.75, 0, Math.PI * 2);
+        mapCtx.fill();
       }
     }
   }
 
-  // Telescope Landmarks on map
+  // Sol Origin Marker
+  if (solPt.x > -20 && solPt.x < mw + 20 && solPt.y > -20 && solPt.y < mh + 20) {
+    mapCtx.strokeStyle = 'rgba(253, 230, 138, 0.65)';
+    mapCtx.lineWidth = 1.2;
+    mapCtx.beginPath();
+    mapCtx.arc(solPt.x, solPt.y, 5, 0, Math.PI * 2);
+    mapCtx.stroke();
+    mapCtx.fillStyle = 'rgba(253, 230, 138, 0.85)';
+    mapCtx.font = '600 10px Inter, sans-serif';
+    mapCtx.textAlign = 'left';
+    mapCtx.fillText('Sol (Origin)', solPt.x + 8, solPt.y + 3);
+  }
+
+  // Named Telescope Landmarks
   landmarks.forEach((lm) => {
-    const lx = cx + lm.x * mapScale;
-    const ly = cy + lm.y * mapScale;
+    const p = worldToMap(lm.x, lm.y);
+    if (p.x < -20 || p.x > mw + 20 || p.y < -20 || p.y > mh + 20) return;
     mapCtx.fillStyle = '#fde68a';
     mapCtx.beginPath();
-    mapCtx.arc(lx, ly, 4.2, 0, Math.PI * 2);
+    mapCtx.arc(p.x, p.y, 4.2, 0, Math.PI * 2);
     mapCtx.fill();
     mapCtx.fillStyle = '#fef3c7';
     mapCtx.font = '600 10px Inter, sans-serif';
     mapCtx.textAlign = 'left';
-    mapCtx.fillText(lm.entry.name, lx + 7, ly + 3);
+    mapCtx.fillText(lm.entry.name, p.x + 7, p.y + 3);
   });
 
-  // Waypoint marker
-  if (waypoint) {
-    const wx = cx + waypoint.x * mapScale;
-    const wy = cy + waypoint.y * mapScale;
-    mapCtx.strokeStyle = '#fde68a';
+  // Recent Flight Breadcrumb Trail
+  if (mapHistory.length > 1) {
+    mapCtx.strokeStyle = 'rgba(125, 211, 252, 0.45)';
     mapCtx.lineWidth = 1.6;
+    mapCtx.setLineDash([3, 4]);
     mapCtx.beginPath();
-    mapCtx.arc(wx, wy, 7, 0, Math.PI * 2);
+    mapHistory.forEach((pt, idx) => {
+      const mp = worldToMap(pt.x, pt.y);
+      if (idx === 0) mapCtx.moveTo(mp.x, mp.y);
+      else mapCtx.lineTo(mp.x, mp.y);
+    });
+    mapCtx.lineTo(cx, cy);
     mapCtx.stroke();
+    mapCtx.setLineDash([]);
   }
 
-  // Ship Position
-  const sx = cx + ship.x * mapScale;
-  const sy = cy + ship.y * mapScale;
-  mapCtx.fillStyle = '#38bdf8';
+  // Current Main-Screen Viewport Frame (shows exact visible sky around you!)
+  const vpW = width * scale;
+  const vpH = height * scale;
+  if (vpW > 18 && vpW < mw * 0.95) {
+    mapCtx.strokeStyle = 'rgba(125, 211, 252, 0.42)';
+    mapCtx.lineWidth = 1.1;
+    mapCtx.setLineDash([4, 4]);
+    mapCtx.strokeRect(cx - vpW / 2, cy - vpH / 2, vpW, vpH);
+    mapCtx.setLineDash([]);
+  }
+
+  // Waypoint Marker
+  if (waypoint) {
+    const wp = worldToMap(waypoint.x, waypoint.y);
+    mapCtx.strokeStyle = '#fde68a';
+    mapCtx.lineWidth = 1.8;
+    mapCtx.beginPath();
+    mapCtx.arc(wp.x, wp.y, 7.5, 0, Math.PI * 2);
+    mapCtx.stroke();
+    mapCtx.beginPath();
+    mapCtx.moveTo(cx, cy);
+    mapCtx.lineTo(wp.x, wp.y);
+    mapCtx.strokeStyle = 'rgba(253, 230, 138, 0.35)';
+    mapCtx.setLineDash([4, 4]);
+    mapCtx.stroke();
+    mapCtx.setLineDash([]);
+  }
+
+  // Unmistakable "YOU ARE HERE" Pulsing Ship Beacon at Center
+  const pulse = 1 + 0.22 * Math.sin(performance.now() * 0.005);
+  mapCtx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+  mapCtx.lineWidth = 1.8;
   mapCtx.beginPath();
-  mapCtx.arc(sx, sy, 5, 0, Math.PI * 2);
-  mapCtx.fill();
-  mapCtx.strokeStyle = '#fff';
-  mapCtx.lineWidth = 1.5;
+  mapCtx.arc(cx, cy, 13 * pulse, 0, Math.PI * 2);
   mapCtx.stroke();
 
-  // Populate Map Progress Sidebar
-  const totalCleared = state.collectedStarIds.size;
+  mapCtx.save();
+  mapCtx.translate(cx, cy);
+  mapCtx.rotate(ship.angle);
+  mapCtx.fillStyle = '#38bdf8';
+  mapCtx.strokeStyle = '#ffffff';
+  mapCtx.lineWidth = 1.4;
+  mapCtx.beginPath();
+  mapCtx.moveTo(9, 0);
+  mapCtx.lineTo(-6, -5.5);
+  mapCtx.lineTo(-3, 0);
+  mapCtx.lineTo(-6, 5.5);
+  mapCtx.closePath();
+  mapCtx.fill();
+  mapCtx.stroke();
+  mapCtx.restore();
+
+  // Crisp "YOU ARE HERE" pill above ship
+  mapCtx.fillStyle = 'rgba(8, 15, 32, 0.88)';
+  mapCtx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
+  mapCtx.lineWidth = 1;
+  const tagW = 86, tagH = 18;
+  mapCtx.beginPath();
+  mapCtx.roundRect(cx - tagW / 2, cy - 34, tagW, tagH, 9);
+  mapCtx.fill();
+  mapCtx.stroke();
+  mapCtx.fillStyle = '#e0f2fe';
+  mapCtx.font = '700 9.5px Inter, sans-serif';
+  mapCtx.textAlign = 'center';
+  mapCtx.fillText('YOU ARE HERE', cx, cy - 22);
+
+  // Sidebar Progress
   document.getElementById('mapSummaryStats').textContent =
-    `${totalCleared} map stars permanently cleared • ${state.discoveredIds.length}/14 Codex`;
+    `${state.physicalStarsCount} stars • ${state.gasCloudsCount} gas clouds • ${state.blackHolesCount} black holes`;
   const pct = !state.fullUniverseUnlocked
     ? Math.min(100, (state.lifetimeStars.toNumber() / 1000) * 100)
     : Math.min(100, (Math.max(0, state.lifetimeStars.log10()) / state.getUniverseTarget().log10()) * 100);
@@ -655,17 +829,19 @@ function updateHUD() {
   const act = state.getCurrentAct();
   const info = state.getPlayStateInfo();
   const reg = getRegionAt(ship.x, ship.y);
+  const inVoid = isVoidAt(ship.x, ship.y);
 
-  // Detect region crossing & show subtle cinematic banner
   if (reg.id !== currentRegionId) {
     currentRegionId = reg.id;
     if (gameEntered) showRegionTransition(reg);
   }
 
   const distLy = Math.floor(Math.hypot(ship.x, ship.y) * 18);
-  document.getElementById('locPrimary').textContent = `${reg.parent} • ${reg.name}`;
+  document.getElementById('locPrimary').textContent = inVoid
+    ? `${reg.parent} • Empty Void (${reg.name})`
+    : `${reg.parent} • ${reg.name}`;
   document.getElementById('locSecondary').textContent =
-    `${distLy.toLocaleString('en-US')} ly from Sol • ${state.collectedStarIds.size} Map Stars Cleared`;
+    `${distLy.toLocaleString('en-US')} ly from Sol • ${state.physicalStarsCount} Stars • ${state.gasCloudsCount} Gas • ${state.blackHolesCount} Black Holes`;
 
   document.getElementById('starCount').textContent = state.stars.format();
   document.getElementById('actBadge').textContent = act.name;
@@ -677,7 +853,7 @@ function updateHUD() {
   pill.className = 'pill ' + (state.surgeTimer > 0 ? 'surge-mode' : (info.isInteractive ? 'active-mode' : ''));
 
   document.getElementById('rateReadout').textContent =
-    `Online: ${info.onlineRate.format()}/s | Offline: ${info.offlineRate.format()}/s`;
+    `Online: ${info.onlineRate.format()} M☉/s | Offline: ${info.offlineRate.format()} M☉/s`;
 
   const ocBtn = document.getElementById('overchargeBtn');
   const mins = Math.floor(state.overchargeBank / 60);
@@ -689,12 +865,12 @@ function updateHUD() {
   let pct = 0;
   if (!state.fullUniverseUnlocked) {
     pct = Math.min(100, (state.lifetimeStars.toNumber() / 1000) * 100);
-    document.getElementById('goalReadout').textContent = `${state.lifetimeStars.format()} / 1,000`;
+    document.getElementById('goalReadout').textContent = `${state.lifetimeStars.format()} / 1,000 M☉`;
   } else {
     const targetLog = state.getUniverseTarget().log10();
     const curLog = Math.max(0, state.lifetimeStars.log10());
     pct = Math.min(100, (curLog / targetLog) * 100);
-    document.getElementById('goalReadout').textContent = `${state.lifetimeStars.format()} / ${state.getUniverseTarget().format()}`;
+    document.getElementById('goalReadout').textContent = `${state.lifetimeStars.format()} / ${state.getUniverseTarget().format()} M☉`;
   }
   document.getElementById('progressFill').style.width = `${pct.toFixed(1)}%`;
   document.getElementById('bigBangBanner').classList.toggle('visible', state.canTriggerBigBang());
@@ -727,6 +903,56 @@ function drawDiffractionStar(sx, sy, r, core, glow, withSpikes) {
   ctx.fillStyle = core;
   ctx.beginPath();
   ctx.arc(sx, sy, r * 0.72, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawBlackHole(sx, sy, bh, time) {
+  ctx.save();
+  ctx.translate(sx, sy);
+  // Gravitational lensing halo
+  const lens = ctx.createRadialGradient(0, 0, bh.r * 0.8, 0, 0, bh.r * 3.1);
+  lens.addColorStop(0, 'rgba(0, 0, 0, 0.96)');
+  lens.addColorStop(0.4, bh.supermassive ? 'rgba(253, 224, 71, 0.48)' : 'rgba(251, 146, 60, 0.42)');
+  lens.addColorStop(0.7, 'rgba(196, 181, 253, 0.14)');
+  lens.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = lens;
+  ctx.beginPath();
+  ctx.arc(0, 0, bh.r * 3.1, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Swirling tilted accretion disk
+  ctx.save();
+  ctx.rotate(time * bh.spin * 0.45);
+  ctx.strokeStyle = bh.supermassive ? 'rgba(254, 240, 138, 0.82)' : 'rgba(251, 146, 60, 0.78)';
+  ctx.lineWidth = bh.supermassive ? 3.2 : 2.2;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, bh.r * 2.15, bh.r * 0.72, 0.35, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  // Bright photon ring & pitch-black event horizon
+  ctx.fillStyle = '#010205';
+  ctx.beginPath();
+  ctx.arc(0, 0, bh.r * 0.86, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 247, 214, 0.92)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.arc(0, 0, bh.r * 0.92, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawNebularGas(sx, sy, g, time) {
+  const driftX = Math.cos(time * 0.4 + g.driftPhase) * 4;
+  const driftY = Math.sin(time * 0.35 + g.driftPhase) * 4;
+  const grad = ctx.createRadialGradient(sx + driftX, sy + driftY, g.r * 0.1, sx, sy, g.r);
+  grad.addColorStop(0, g.inner);
+  grad.addColorStop(0.55, g.outer);
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(sx, sy, g.r, 0, Math.PI * 2);
   ctx.fill();
 }
 
@@ -792,7 +1018,6 @@ function drawShipHull(shipSx, shipSy, time) {
     ctx.arc(3, 0, 3.5, 0, Math.PI * 2);
     ctx.fill();
   } else {
-    // Celestial Astrolabe
     ctx.strokeStyle = '#fde68a';
     ctx.lineWidth = 1.6;
     ctx.save();
@@ -817,21 +1042,21 @@ function drawShipHull(shipSx, shipSy, time) {
   ctx.restore();
 }
 
-function getNearbyUncollectedStars() {
+function getNearbyUncollectedObjects() {
   const minGx = Math.floor((cam.x - width * 0.65) / CELL_SIZE);
   const maxGx = Math.floor((cam.x + width * 0.65) / CELL_SIZE);
   const minGy = Math.floor((cam.y - height * 0.65) / CELL_SIZE);
   const maxGy = Math.floor((cam.y + height * 0.65) / CELL_SIZE);
-  const result = [];
+  const stars = [], gas = [], blackHoles = [];
   for (let gx = minGx; gx <= maxGx; gx++) {
     for (let gy = minGy; gy <= maxGy; gy++) {
-      const cellStars = getStarsInCell(gx, gy);
-      for (const s of cellStars) {
-        if (!state.collectedStarIds.has(s.id)) result.push(s);
-      }
+      const cell = getObjectsInCell(gx, gy);
+      for (const s of cell.stars) if (!state.collectedStarIds.has(s.id)) stars.push(s);
+      for (const g of cell.gas) if (!state.collectedStarIds.has(g.id)) gas.push(g);
+      for (const bh of cell.blackHoles) if (!state.collectedStarIds.has(bh.id)) blackHoles.push(bh);
     }
   }
-  return result;
+  return { stars, gas, blackHoles };
 }
 
 function updateNavigationAndWorld(dt) {
@@ -844,8 +1069,11 @@ function updateNavigationAndWorld(dt) {
   }
 
   const hull = state.getActiveShip();
-  const accel = 370 * hull.speedMult;
-  const maxSpd = 245 * hull.speedMult;
+  const inVoid = isVoidAt(ship.x, ship.y);
+  // Gentle cruise boost when traversing empty cosmic voids so crossing them feels serene & rewarding
+  const voidBoost = inVoid ? 1.25 : 1.0;
+  const accel = 385 * hull.speedMult * voidBoost;
+  const maxSpd = 260 * hull.speedMult * voidBoost;
 
   let ax = 0, ay = 0;
   if (keys['KeyW'] || keys['ArrowUp']) ay -= 1;
@@ -903,26 +1131,72 @@ function updateNavigationAndWorld(dt) {
   if (trail.length > 42) trail.shift();
   for (const t of trail) t.life -= dt * 1.1;
 
+  // Record breadcrumb for Star Map flight path
+  const lastHist = mapHistory[mapHistory.length - 1];
+  if (!lastHist || Math.hypot(ship.x - lastHist.x, ship.y - lastHist.y) > 45) {
+    mapHistory.push({ x: ship.x, y: ship.y });
+    if (mapHistory.length > 160) mapHistory.shift();
+  }
+
   if (waypoint && Math.hypot(ship.x - waypoint.x, ship.y - waypoint.y) < 60) {
     waypoint = null;
   }
 
-  // Persistent Star Harvesting (collected stars disappear FOREVER!)
+  // Persistent Star, Nebular Gas & Black Hole Mass Harvesting
   const pullRadius = (92 + state.getUpgradeLevel('sweep_lens') * 5.5) * hull.pullMult;
-  const nearbyStars = getNearbyUncollectedStars();
+  const nearby = getNearbyUncollectedObjects();
   const reg = getRegionAt(ship.x, ship.y);
 
-  for (const s of nearbyStars) {
+  for (const s of nearby.stars) {
     const dist = Math.hypot(ship.x - s.x, ship.y - s.y);
     if (dist < pullRadius * 0.62) {
-      if (state.markStarCollected(s.id, reg.id)) {
-        const gain = state.getActivePowerPerStar();
+      if (state.markObjectCollected(s.id, reg.id, 'star')) {
+        const gain = state.getActivePowerPerStar().mul(s.massMult || 1);
         const found = state.addStars(gain);
         found.forEach(showDiscoveryToast);
         state.registerActiveInput(0.08);
         spawnStardustBurst(s.x, s.y, s.core, 7);
-        floaters.push({ x: s.x, y: s.y - 10, text: `+${gain.format()}`, color: s.core, life: 1.05 });
+        floaters.push({ x: s.x, y: s.y - 10, text: `+${gain.format()} M☉`, color: s.core, life: 1.05 });
         audio.playHarvest(harvestNoteCounter++);
+      }
+    }
+  }
+
+  for (const g of nearby.gas) {
+    const dist = Math.hypot(ship.x - g.x, ship.y - g.y);
+    if (dist < g.r + pullRadius * 0.35) {
+      if (state.markObjectCollected(g.id, reg.id, 'gas')) {
+        const gain = state.getActivePowerPerStar().mul(g.massMult);
+        const found = state.addStars(gain);
+        found.forEach(showDiscoveryToast);
+        state.registerActiveInput(0.16);
+        spawnStardustBurst(g.x, g.y, g.tint, 18);
+        floaters.push({ x: g.x, y: g.y - 14, text: `+${gain.format()} M☉ (${g.name})`, color: g.tint, life: 1.45 });
+        audio.playGasHarvest();
+      }
+    }
+  }
+
+  for (const bh of nearby.blackHoles) {
+    const dx = bh.x - ship.x;
+    const dy = bh.y - ship.y;
+    const dist = Math.hypot(dx, dy);
+    // Gentle gravitational pull toward nearby black hole
+    if (dist > bh.r && dist < bh.r * 9) {
+      const gPull = (bh.supermassive ? 85 : 48) * (1 - dist / (bh.r * 9));
+      ship.vx += (dx / dist) * gPull * dt;
+      ship.vy += (dy / dist) * gPull * dt;
+    }
+    if (dist < bh.r + pullRadius * 0.42) {
+      if (state.markObjectCollected(bh.id, reg.id, 'blackhole')) {
+        const gain = state.getActivePowerPerStar().mul(bh.massMult);
+        const found = state.addStars(gain);
+        found.forEach(showDiscoveryToast);
+        state.registerActiveInput(0.35);
+        spawnStardustBurst(bh.x, bh.y, '#fb923c', 26);
+        const label = bh.supermassive ? 'Supermassive Black Hole' : 'Black Hole';
+        floaters.push({ x: bh.x, y: bh.y - 18, text: `+${gain.format()} M☉ (${label})`, color: '#fde68a', life: 1.8 });
+        audio.playBlackHoleHarvest();
       }
     }
   }
@@ -934,7 +1208,7 @@ function updateNavigationAndWorld(dt) {
     if (d < lm.r + 22 && lm.inspectedCooldown <= 0) {
       lm.inspectedCooldown = 40;
       if (!state.discoveredIds.includes(lm.entry.id)) state.discoveredIds.push(lm.entry.id);
-      const bonus = state.getActivePowerPerStar().mul(8);
+      const bonus = state.getActivePowerPerStar().mul(10);
       state.addStars(bonus);
       spawnStardustBurst(lm.x, lm.y, '#fde68a', 20);
       openTelescopeObservation(lm.entry, true);
@@ -959,7 +1233,7 @@ function updateNavigationAndWorld(dt) {
       state.surgeTimer = 16;
       state.registerActiveInput(0.5);
       spawnStardustBurst(anomaly.x, anomaly.y, '#fde68a', 24);
-      floaters.push({ x: anomaly.x, y: anomaly.y - 16, text: `+${burst.format()} (${anomaly.name} 3×!)`, color: '#fde68a', life: 1.8 });
+      floaters.push({ x: anomaly.x, y: anomaly.y - 16, text: `+${burst.format()} M☉ (${anomaly.name} 3×!)`, color: '#fde68a', life: 1.8 });
       audio.playDiscovery();
       anomaly = null;
       anomalyCooldown = 26;
@@ -996,14 +1270,14 @@ function drawCosmos(dt) {
     const ox = Math.sin(cam.x * 0.00045) * maxShiftX;
     const oy = Math.sin(cam.y * 0.00045) * maxShiftY;
     ctx.save();
-    ctx.globalAlpha = 0.56;
+    ctx.globalAlpha = isVoidAt(ship.x, ship.y) ? 0.28 : 0.56;
     ctx.drawImage(backdropImg, (width - drawW) / 2 - ox, (height - drawH) / 2 - oy, drawW, drawH);
     ctx.restore();
   }
 
   const vig = ctx.createRadialGradient(width / 2, height / 2, Math.min(width, height) * 0.18, width / 2, height / 2, Math.max(width, height) * 0.78);
   vig.addColorStop(0, 'rgba(3, 5, 13, 0.12)');
-  vig.addColorStop(1, 'rgba(2, 4, 11, 0.72)');
+  vig.addColorStop(1, 'rgba(2, 4, 11, 0.76)');
   ctx.fillStyle = vig;
   ctx.fillRect(0, 0, width, height);
 
@@ -1017,7 +1291,7 @@ function drawCosmos(dt) {
     const ry = ((d.y - cam.y * d.parallax) % span + span * 1.5) % span - span / 2;
     const sx = halfW + rx, sy = halfH + ry;
     if (sx < -4 || sx > width + 4 || sy < -4 || sy > height + 4) continue;
-    const a = 0.28 + 0.35 * (0.5 + 0.5 * Math.sin(time * 1.3 + d.twinkle));
+    const a = 0.22 + 0.3 * (0.5 + 0.5 * Math.sin(time * 1.3 + d.twinkle));
     ctx.fillStyle = `rgba(226, 238, 255, ${a.toFixed(2)})`;
     ctx.beginPath();
     ctx.arc(sx, sy, d.r, 0, Math.PI * 2);
@@ -1029,7 +1303,17 @@ function drawCosmos(dt) {
   const hull = state.getActiveShip();
   const pullRadius = (92 + state.getUpgradeLevel('sweep_lens') * 5.5) * hull.pullMult;
 
-  // Documented Telescope Landmarks
+  const nearby = getNearbyUncollectedObjects();
+
+  // 1. Nebular Gas Clouds (soft glowing clouds behind stars)
+  for (const g of nearby.gas) {
+    const gx = halfW + (g.x - cam.x);
+    const gy = halfH + (g.y - cam.y);
+    if (gx < -g.r - 20 || gx > width + g.r + 20 || gy < -g.r - 20 || gy > height + g.r + 20) continue;
+    drawNebularGas(gx, gy, g, time);
+  }
+
+  // 2. Documented Telescope Landmarks
   for (const lm of landmarks) {
     const lx = halfW + (lm.x - cam.x);
     const ly = halfH + (lm.y - cam.y);
@@ -1049,9 +1333,8 @@ function drawCosmos(dt) {
     ctx.fillText(`🔭 ${lm.entry.name}`, lx, ly - lm.r - 10);
   }
 
-  // Persistent Uncollected Stars in Nearby Sectors
-  const nearbyStars = getNearbyUncollectedStars();
-  for (const s of nearbyStars) {
+  // 3. Persistent Uncollected Stars
+  for (const s of nearby.stars) {
     const sx = halfW + (s.x - cam.x);
     const sy = halfH + (s.y - cam.y);
     if (sx < -40 || sx > width + 40 || sy < -40 || sy > height + 40) continue;
@@ -1068,17 +1351,25 @@ function drawCosmos(dt) {
     drawDiffractionStar(sx, sy, s.r * pulse, s.core, s.glow, s.spike);
   }
 
+  // 4. Black Holes
+  for (const bh of nearby.blackHoles) {
+    const bx = halfW + (bh.x - cam.x);
+    const by = halfH + (bh.y - cam.y);
+    if (bx < -80 || bx > width + 80 || by < -80 || by > height + 80) continue;
+    drawBlackHole(bx, by, bh, time);
+  }
+
   if (!gameEntered) return;
 
-  // Waypoint Compass Arrow around ship
+  // Waypoint Compass Indicator around ship
   if (waypoint) {
     const dir = Math.atan2(waypoint.y - ship.y, waypoint.x - ship.x);
-    const cx = shipSx + Math.cos(dir) * 80;
-    const cy = shipSy + Math.sin(dir) * 80;
+    const wx = shipSx + Math.cos(dir) * 80;
+    const wy = shipSy + Math.sin(dir) * 80;
     ctx.strokeStyle = '#7dd3fc';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(cx, cy, 4.5, 0, Math.PI * 2);
+    ctx.arc(wx, wy, 4.5, 0, Math.PI * 2);
     ctx.stroke();
   }
 
@@ -1155,7 +1446,7 @@ function drawCosmos(dt) {
   }
   ctx.globalAlpha = 1;
 
-  if (pointer.active && !drawerOpen && !mapOpen) {
+  if (pointer.active && !drawerOpen && !mapOpen && !settingsOpen) {
     ctx.strokeStyle = pointer.down ? 'rgba(253, 230, 138, 0.7)' : 'rgba(186, 214, 255, 0.38)';
     ctx.lineWidth = 1.2;
     ctx.beginPath();
@@ -1224,7 +1515,12 @@ window.addEventListener('load', () => {
   window.addEventListener('resize', resizeCanvas);
 
   audio.onTrackChange = (t) => {
-    document.getElementById('trackBtn').textContent = `Track: ${t.name}`;
+    document.getElementById('trackBtn').textContent = `Track: ${t.name} (Switch)`;
+  };
+  audio.onSpeechStateChange = (speaking, queued) => {
+    const stopBtn = document.getElementById('stopSpeechBtn');
+    stopBtn.disabled = !speaking && queued === 0;
+    stopBtn.textContent = speaking ? (queued > 0 ? `Stop (+${queued} queued)` : 'Stop Voice') : 'Stop Voice';
   };
 
   const hadSave = state.hasAutosave();
@@ -1239,7 +1535,7 @@ window.addEventListener('load', () => {
     if (offlineReport && offlineReport.gained.gt(0)) {
       showModal(
         'Welcome Back to the Cosmos',
-        `While you were away (${Math.floor(offlineReport.seconds)}s), your companions drifted at the <b>1.0× Offline Rate</b> and gathered <b>${offlineReport.gained.format()} stars</b>, banking <b>${Math.floor(offlineReport.overchargeAdded)}s</b> of Rested Overcharge.`,
+        `While you were away (${Math.floor(offlineReport.seconds)}s), your companions drifted at the <b>1.0× Offline Rate</b> and gathered <b>${offlineReport.gained.format()} M☉</b>, banking <b>${Math.floor(offlineReport.overchargeAdded)}s</b> of Rested Overcharge.`,
         [{ label: 'Continue Drifting', cls: 'primary' }]
       );
     }
@@ -1260,6 +1556,7 @@ window.addEventListener('load', () => {
 
   canvas.addEventListener('pointerdown', (e) => {
     if (!gameEntered || mapOpen) return;
+    if (settingsOpen) toggleSettings(false);
     audio.unlock();
     pointer.down = true;
     pointer.active = true;
@@ -1274,28 +1571,57 @@ window.addEventListener('load', () => {
   window.addEventListener('pointerup', () => { pointer.down = false; });
   canvas.addEventListener('pointerleave', () => { pointer.active = false; });
 
-  // Interactive Map Click -> Drop Waypoint
+  // Interactive Map Click -> Drop Waypoint (centered on player ship)
   mapCanvas.addEventListener('click', (e) => {
     const rect = mapCanvas.getBoundingClientRect();
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
-    const mapScale = Math.min(rect.width, rect.height) / 7600;
+    const scale = getEffectiveMapScale(rect.width, rect.height);
     waypoint = {
-      x: (mx - rect.width / 2) / mapScale,
-      y: (my - rect.height / 2) / mapScale
+      x: ship.x + (mx - rect.width / 2) / scale,
+      y: ship.y + (my - rect.height / 2) / scale
     };
     renderStarMap();
   });
 
+  // Mouse-wheel zoom on Star Map
+  mapCanvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const rect = mapCanvas.getBoundingClientRect();
+    const cur = getEffectiveMapScale(rect.width, rect.height);
+    const factor = e.deltaY < 0 ? 1.18 : 0.85;
+    mapCustomScale = Math.max(0.035, Math.min(0.65, cur * factor));
+    renderStarMap();
+  }, { passive: false });
+
+  document.querySelectorAll('.zoom-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      mapZoomMode = btn.dataset.zoom;
+      mapCustomScale = null;
+      document.querySelectorAll('.zoom-btn').forEach((b) => b.classList.toggle('active-tab-pill', b === btn));
+      renderStarMap();
+    });
+  });
+
   document.getElementById('openMapBtn').addEventListener('click', () => { audio.unlock(); toggleMap(); });
   document.getElementById('closeMapBtn').addEventListener('click', () => toggleMap(false));
+  document.getElementById('centerMeBtn').addEventListener('click', () => {
+    mapZoomMode = 'local';
+    mapCustomScale = null;
+    document.querySelectorAll('.zoom-btn').forEach((b) => b.classList.toggle('active-tab-pill', b.dataset.zoom === 'local'));
+    renderStarMap();
+  });
   document.getElementById('clearWaypointBtn').addEventListener('click', () => { waypoint = null; renderStarMap(); });
   document.getElementById('returnSolBtn').addEventListener('click', () => { waypoint = { x: 0, y: 0 }; renderStarMap(); });
 
+  // Settings Popover Controls
+  document.getElementById('settingsBtn').addEventListener('click', () => { audio.unlock(); toggleSettings(); });
+  document.getElementById('closeSettingsBtn').addEventListener('click', () => toggleSettings(false));
+
   document.getElementById('openUpgradesBtn').addEventListener('click', () => { audio.unlock(); if (drawerOpen && activeTab === 'upgrades') closeDrawer(); else openDrawer('upgrades'); });
-  document.getElementById('openPrestigeBtn').addEventListener('click', () => { audio.unlock(); if (drawerOpen && activeTab === 'prestige') closeDrawer(); else openDrawer('prestige'); });
   document.getElementById('openCodexBtn').addEventListener('click', () => { audio.unlock(); if (drawerOpen && activeTab === 'codex') closeDrawer(); else openDrawer('codex'); });
-  document.getElementById('openSavesBtn').addEventListener('click', () => { audio.unlock(); if (drawerOpen && activeTab === 'saves') closeDrawer(); else openDrawer('saves'); });
+  document.getElementById('openPrestigeBtn').addEventListener('click', () => { audio.unlock(); openDrawer('prestige'); });
+  document.getElementById('openSavesBtn').addEventListener('click', () => { audio.unlock(); openDrawer('saves'); });
   document.getElementById('closeDrawerBtn').addEventListener('click', closeDrawer);
 
   document.querySelectorAll('.tab-btn').forEach((btn) => {
@@ -1303,7 +1629,7 @@ window.addEventListener('load', () => {
   });
 
   document.getElementById('toastInspectBtn').addEventListener('click', () => { if (lastToastEntry) openTelescopeObservation(lastToastEntry, false); });
-  document.getElementById('toastSpeakBtn').addEventListener('click', () => { if (lastToastEntry) audio.speak(`${lastToastEntry.name}. ${lastToastEntry.fact}`, true); });
+  document.getElementById('toastSpeakBtn').addEventListener('click', () => { if (lastToastEntry) audio.speak(buildEntryNarration(lastToastEntry), true, true); });
 
   document.getElementById('lofiBtn').addEventListener('click', () => {
     audio.unlock();
@@ -1315,7 +1641,7 @@ window.addEventListener('load', () => {
   document.getElementById('trackBtn').addEventListener('click', () => {
     audio.unlock();
     const t = audio.nextTrack();
-    document.getElementById('trackBtn').textContent = `Track: ${t.name}`;
+    document.getElementById('trackBtn').textContent = `Track: ${t.name} (Switch)`;
   });
   document.getElementById('chimesBtn').addEventListener('click', () => {
     audio.unlock();
@@ -1330,13 +1656,21 @@ window.addEventListener('load', () => {
     btn.textContent = on ? 'Voice: On' : 'Voice: Off';
     btn.classList.toggle('muted-pill', !on);
   });
+  document.getElementById('stopSpeechBtn').addEventListener('click', () => audio.stopSpeech());
+
+  document.querySelectorAll('.seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      audio.setVoiceMode(btn.dataset.vmode);
+      document.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active-tab-pill', b === btn));
+    });
+  });
 
   const setZen = (val) => {
     zenMode = val;
     document.getElementById('hudTop').classList.toggle('zen-hidden', zenMode);
     document.getElementById('bottomHint').classList.toggle('zen-hidden', zenMode);
     document.getElementById('zenRestoreBtn').classList.toggle('visible', zenMode);
-    if (zenMode) closeDrawer();
+    if (zenMode) { closeDrawer(); toggleSettings(false); }
   };
   document.getElementById('zenBtn').addEventListener('click', () => { audio.unlock(); setZen(true); });
   document.getElementById('zenRestoreBtn').addEventListener('click', () => setZen(false));
@@ -1347,10 +1681,11 @@ window.addEventListener('load', () => {
   });
   document.getElementById('simOfflineBtn').addEventListener('click', () => {
     audio.unlock();
+    toggleSettings(false);
     const res = state.applyOfflineSeconds(900);
     showModal(
       'Simulated 15 Minutes Offline (1.0× Rate)',
-      `Your automated companions gathered <b>${res.gained.format()} stars</b> at the 1.0× offline rate and banked <b>${Math.floor(res.overchargeAdded)}s</b> of Rested Overcharge.`,
+      `Your automated companions gathered <b>${res.gained.format()} M☉</b> at the 1.0× offline rate and banked <b>${Math.floor(res.overchargeAdded)}s</b> of Rested Overcharge.`,
       [{ label: 'Return to Space', cls: 'primary', onClick: () => { if (drawerOpen) renderSidePanel(); } }]
     );
   });
@@ -1387,7 +1722,7 @@ window.addEventListener('load', () => {
       const rule = COSMOLOGICAL_RULES[state.ruleIndex];
       showModal(
         `THE BIG BANG — Universe #${state.universeCycle} Born!`,
-        `All stars collapsed into a serene new cosmos with fresh uncollected starfields!<br><br><b>New Cosmological Rule:</b> ${rule.name} (${rule.desc})<br><b>Primordial Constants Available:</b> ${state.primordialConstants}<br><b>Next Target:</b> ${state.getUniverseTarget().format()} stars.`,
+        `All cosmic mass collapsed into a serene new universe with fresh spiral arms, nebular gas, and black holes!<br><br><b>New Cosmological Rule:</b> ${rule.name} (${rule.desc})<br><b>Primordial Constants Available:</b> ${state.primordialConstants}<br><b>Next Target:</b> ${state.getUniverseTarget().format()} M☉.`,
         [{ label: 'Enter Infinite Cycle', cls: 'gold', onClick: () => openDrawer('prestige') }],
         TELESCOPE_IMAGES.backdrop
       );

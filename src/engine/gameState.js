@@ -12,6 +12,7 @@ export class GameState {
 
   resetAll(clearStorage = true) {
     this.saveName = 'Autosave Journey';
+    // Primary cosmic currency: Solar Masses (M☉)
     this.stars = new BigNum(0, 0);
     this.lifetimeStars = new BigNum(0, 0);
     this.runStars = new BigNum(0, 0);
@@ -30,9 +31,12 @@ export class GameState {
     this.discoveredIds = [];
     this.narratedCodexIds = [];
 
-    // Persistent Universe Star Map tracking
+    // Persistent Universe Object Tracking (collected objects disappear forever until Big Bang)
     this.collectedStarIds = new Set();
     this.regionCounts = {};
+    this.physicalStarsCount = 0;
+    this.gasCloudsCount = 0;
+    this.blackHolesCount = 0;
 
     // Ship Hull Shape Progression
     this.unlockedShips = ['dart'];
@@ -72,12 +76,15 @@ export class GameState {
     return true;
   }
 
-  markStarCollected(starId, regionId) {
-    if (this.collectedStarIds.has(starId)) return false;
-    this.collectedStarIds.add(starId);
+  markObjectCollected(objId, regionId, kind = 'star') {
+    if (this.collectedStarIds.has(objId)) return false;
+    this.collectedStarIds.add(objId);
     if (regionId) {
       this.regionCounts[regionId] = (this.regionCounts[regionId] || 0) + 1;
     }
+    if (kind === 'gas') this.gasCloudsCount++;
+    else if (kind === 'blackhole') this.blackHolesCount++;
+    else this.physicalStarsCount++;
     return true;
   }
 
@@ -87,9 +94,10 @@ export class GameState {
     return true;
   }
 
+  // Observable Universe ordinary matter mass: 7.5 × 10^22 M☉ (~1.5 × 10^53 kg), scaling ×10^3 per Infinite Cycle
   getUniverseTarget() {
-    const exp = 24 + (this.universeCycle - 1) * 3;
-    return new BigNum(1, exp);
+    const exp = 22 + (this.universeCycle - 1) * 3;
+    return new BigNum(7.5, exp);
   }
 
   getCurrentAct() {
@@ -147,13 +155,13 @@ export class GameState {
 
   getActivePowerPerStar() {
     const lensLvl = this.getUpgradeLevel('sweep_lens');
-    const ampLvl = this.getUpgradeLevel('resonance_amp');
+    const ampLvl = this.getUpgradeLevel('gas_siphon') + this.getUpgradeLevel('resonance_amp');
     const lightLvl = this.primordialLevels.light_speed || 0;
     const ship = this.getActiveShip();
     let base = new BigNum(1 + lensLvl * 1.5, 0);
     const autoBonus = this.getBaseAutoRate().mul(0.28);
     base = base.add(autoBonus);
-    base = base.mul(1 + ampLvl * 0.3);
+    base = base.mul(1 + ampLvl * 0.35);
     base = base.mul(1 + lightLvl * 1.0);
     base = base.mul(ship.harvestMult);
     base = base.mul(this.getCodexSetBonus('local'));
@@ -203,7 +211,8 @@ export class GameState {
     const newlyFound = [];
     for (const entry of CODEX_ENTRIES) {
       if (this.discoveredIds.includes(entry.id)) continue;
-      if (this.lifetimeStars.gte(BigNum.from(entry.unlockStars))) {
+      const threshold = entry.unlockMass || entry.unlockStars || '1';
+      if (this.lifetimeStars.gte(BigNum.from(threshold))) {
         this.discoveredIds.push(entry.id);
         newlyFound.push(entry);
       }
@@ -281,9 +290,11 @@ export class GameState {
     this.darkMatter = new BigNum(0, 0);
     this.spacetime = new BigNum(0, 0);
     this.upgradeLevels = {};
-    // New universe born -> fresh uncollected stars across the cosmos!
     this.collectedStarIds = new Set();
     this.regionCounts = {};
+    this.physicalStarsCount = 0;
+    this.gasCloudsCount = 0;
+    this.blackHolesCount = 0;
     return true;
   }
 
@@ -344,6 +355,9 @@ export class GameState {
       narratedCodexIds: this.narratedCodexIds,
       collectedStarIds: Array.from(this.collectedStarIds),
       regionCounts: this.regionCounts,
+      physicalStarsCount: this.physicalStarsCount,
+      gasCloudsCount: this.gasCloudsCount,
+      blackHolesCount: this.blackHolesCount,
       unlockedShips: this.unlockedShips,
       activeShipId: this.activeShipId,
       overchargeBank: this.overchargeBank,
@@ -369,6 +383,9 @@ export class GameState {
     this.narratedCodexIds = Array.isArray(data.narratedCodexIds) ? data.narratedCodexIds : [...this.discoveredIds];
     this.collectedStarIds = new Set(Array.isArray(data.collectedStarIds) ? data.collectedStarIds : []);
     this.regionCounts = data.regionCounts || {};
+    this.physicalStarsCount = data.physicalStarsCount || this.collectedStarIds.size;
+    this.gasCloudsCount = data.gasCloudsCount || 0;
+    this.blackHolesCount = data.blackHolesCount || 0;
     this.unlockedShips = Array.isArray(data.unlockedShips) && data.unlockedShips.length ? data.unlockedShips : ['dart'];
     this.activeShipId = data.activeShipId || 'dart';
     this.overchargeBank = data.overchargeBank || 0;
