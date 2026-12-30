@@ -587,13 +587,13 @@ function renderSidePanel() {
       const cost = state.getUpgradeCost(u);
       const lockedByDemo = u.act > 1 && !state.fullUniverseUnlocked;
       const canBuy = !lockedByDemo && lvl < u.maxLevel && state.stars.gte(cost);
-      let statNote = `Act ${u.act} • ${u.kind === 'auto' ? `+${u.basePower} M☉/s` : u.kind}`;
+      let statNote = `Act ${u.act} • ${u.kind === 'auto' ? `Collector Mirror (${Math.round(state.getAutomationMirrorRatio() * 100)}% of Active)` : 'Active Harvest Scale'}`;
       if (u.id === 'warp_thrusters') {
-        const nextSpd = Math.round(260 * stats.hull.speedMult * (1 + (lvl + 1) * 0.12));
-        statNote = `Next Speed: ${nextSpd} u/s (+12%)`;
+        const nextSpd = Math.round(260 * stats.hull.speedMult * (1 + (lvl + 1) * 0.14));
+        statNote = `Next Speed: ${nextSpd} u/s (+14%)`;
       } else if (u.id === 'sweep_lens') {
-        const nextPull = Math.round((92 + (lvl + 1) * 6) * stats.hull.pullMult);
-        statNote = `Next Pull Radius: ${nextPull} px`;
+        const nextPull = Math.round((92 + (lvl + 1) * 8) * stats.hull.pullMult);
+        statNote = `Next Pull Radius: ${nextPull} px (+45% harvest)`;
       }
       const card = document.createElement('div');
       card.className = 'card';
@@ -1357,8 +1357,10 @@ function updateHUD() {
   pill.textContent = info.label;
   pill.className = 'pill ' + (state.surgeTimer > 0 ? 'surge-mode' : (info.isInteractive ? 'active-mode' : ''));
 
-  document.getElementById('rateReadout').textContent =
-    `Online: ${info.onlineRate.format()} M☉/s | Offline: ${info.offlineRate.format()} M☉/s`;
+  const activePow = state.getActivePowerPerStar();
+  document.getElementById('rateReadout').textContent = state.isInfiniteMode()
+    ? `Active: ${activePow.format()} M☉ | Auto: ${info.mirrorPct}% (Infinite) | Passive: ${info.onlineRate.format()}/s`
+    : `Active: ${activePow.format()} M☉/star | Auto Mirror: ${info.mirrorPct}% (Cap 100% pre-Big Bang)`;
 
   const ocBtn = document.getElementById('overchargeBtn');
   const mins = Math.floor(state.overchargeBank / 60);
@@ -1973,6 +1975,7 @@ function getUncollectedAroundPoint(wx, wy, cellRadius = 2) {
       const objs = getObjectsInCell(gx, gy);
       for (const s of objs.stars) if (!state.collectedStarIds.has(s.id)) out.push({ ...s, _kind: 'star' });
       for (const g of objs.gas) if (!state.collectedStarIds.has(g.id)) out.push({ ...g, _kind: 'gas' });
+      for (const b of objs.blackHoles) if (!state.collectedStarIds.has(b.id)) out.push({ ...b, _kind: 'blackhole' });
     }
   }
   out.sort((a, b) => Math.hypot(a.x - wx, a.y - wy) - Math.hypot(b.x - wx, b.y - wy));
@@ -2218,33 +2221,37 @@ function updateNavigationAndWorld(dt) {
   if (droneFleet.length > desiredDrones) droneFleet.length = desiredDrones;
 
   const focusAnchor = getCollectorFocusAnchor();
-  const focusObjs = getUncollectedAroundPoint(focusAnchor.x, focusAnchor.y, 2);
-  const droneSpeed = Math.max(220, stats.maxSpeed * 1.08);
+  const focusObjs = getUncollectedAroundPoint(focusAnchor.x, focusAnchor.y, 3);
+  // Pre-Big Bang: drone speed mirrors ship speed (0.85x–1.0x); post-Big Bang Infinite Mode unlocks 1.6x overdrive
+  const droneSpeed = Math.max(185, stats.maxSpeed * (state.isInfiniteMode() ? 1.6 : Math.min(1.0, 0.72 + state.getAutomationMirrorRatio() * 0.28)));
   const nowSec = performance.now() * 0.001;
+  // Harvest cooldown per drone ensures total fleet mirrors active engagement (never outperforms it) before Big Bang
+  const harvestCooldown = state.isInfiniteMode() ? 0.35 : Math.max(1.2, 2.8 - state.getAutomationMirrorRatio() * 1.4);
 
   for (let i = 0; i < droneFleet.length; i++) {
     const d = droneFleet[i];
-    let tx = focusAnchor.x + Math.cos(nowSec * (0.65 + (i % 3) * 0.2) + d.phase) * (state.collectorFocusMode === 'escort' ? d.ring : d.ring * 2.4);
-    let ty = focusAnchor.y + Math.sin(nowSec * (0.65 + (i % 3) * 0.2) + d.phase) * (state.collectorFocusMode === 'escort' ? d.ring : d.ring * 2.4);
+    if (d.cd === undefined) d.cd = 0;
+    if (d.cd > 0) d.cd -= dt;
+    let tx = focusAnchor.x + Math.cos(nowSec * (0.65 + (i % 3) * 0.2) + d.phase) * (state.collectorFocusMode === 'escort' ? d.ring : d.ring * 2.2);
+    let ty = focusAnchor.y + Math.sin(nowSec * (0.65 + (i % 3) * 0.2) + d.phase) * (state.collectorFocusMode === 'escort' ? d.ring : d.ring * 2.2);
     d.beamTarget = null;
 
     if (focusObjs.length) {
       const cand = focusObjs[i % focusObjs.length];
       if (cand && !state.collectedStarIds.has(cand.id)) {
-        if (state.collectorFocusMode !== 'escort') {
-          tx = cand.x;
-          ty = cand.y;
-        }
+        tx = cand.x;
+        ty = cand.y;
         const distToCand = Math.hypot(cand.x - d.x, cand.y - d.y);
         if (distToCand < 145) {
           d.beamTarget = { x: cand.x, y: cand.y };
         }
-        // Remote collectors actually harvest objects when they reach them in their focus zone!
-        if (distToCand < 28 && state.collectorFocusMode !== 'escort') {
+        // Physically clear stars, gas clouds, and black holes in the selected section!
+        if (distToCand < 32 && d.cd <= 0) {
           const dReg = getRegionAt(cand.x, cand.y);
           if (state.markObjectCollected(cand.id, dReg.id, cand._kind || 'star')) {
+            d.cd = harvestCooldown;
             checkCurrentSectorCleared(cand.x, cand.y);
-            const gain = state.getActivePowerPerStar().mul((cand.massMult || 1) * 0.55);
+            const gain = state.getCollectorHarvestPower().mul(cand.massMult || 1);
             const found = state.addStars(gain);
             found.forEach((entry) => showDiscoveryToast(entry, 3500, false));
             spawnStardustBurst(cand.x, cand.y, cand.core || cand.tint || '#34d399', 6);

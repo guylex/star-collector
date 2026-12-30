@@ -85,12 +85,12 @@ export class GameState {
     const hull = this.getActiveShip();
     const thrusterLvl = this.getUpgradeLevel('warp_thrusters');
     const lensLvl = this.getUpgradeLevel('sweep_lens');
-    const thrusterMult = 1 + thrusterLvl * 0.12;
+    const thrusterMult = 1 + thrusterLvl * 0.14;
     const speedMult = hull.speedMult * thrusterMult;
     const maxSpeed = 260 * speedMult;
     const voidSpeed = maxSpeed * 1.25;
     const accel = 385 * speedMult;
-    const pullRadius = (92 + lensLvl * 6) * hull.pullMult;
+    const pullRadius = (92 + lensLvl * 8) * hull.pullMult;
     return {
       hull,
       thrusterLvl,
@@ -213,10 +213,33 @@ export class GameState {
     return allFound && setObj ? setObj.mult : 1.0;
   }
 
+  isInfiniteMode() {
+    return this.universeCycle >= 2;
+  }
+
+  // Automation Mirror Ratio:
+  // Pre-Big Bang (Universe #1): grows from 0.25 (25%) up to a hard cap of 1.00 (100% — mirrors active engagement, never outperforms it!)
+  // Post-Big Bang (Infinite Mode, Universe #2+): breaks the cap and scales with Universe cycles & Primordial Constants.
+  getAutomationMirrorRatio() {
+    const autoLevels =
+      this.getUpgradeLevel('solar_probe') +
+      this.getUpgradeLevel('dyson_harvester') +
+      this.getUpgradeLevel('von_neumann') +
+      this.getUpgradeLevel('cluster_anchor') +
+      this.getUpgradeLevel('dark_siphon');
+    if (autoLevels <= 0) return 0;
+    const rawRatio = 0.25 + autoLevels * 0.045;
+    if (!this.isInfiniteMode()) {
+      return Math.min(1.0, rawRatio);
+    }
+    const infiniteBoost = 1 + (this.universeCycle - 1) * 0.85 + (this.primordialLevels.star_density || 0) * 0.6;
+    return rawRatio * infiniteBoost;
+  }
+
   getGlobalMultiplier() {
     let mult = new BigNum(1, 0);
-    if (this.darkMatter.gt(0)) mult = mult.mul(this.darkMatter.mul(0.5).add(1));
-    if (this.spacetime.gt(0)) mult = mult.mul(this.spacetime.mul(4).add(1));
+    if (this.darkMatter.gt(0)) mult = mult.mul(this.darkMatter.mul(0.22).add(1));
+    if (this.spacetime.gt(0)) mult = mult.mul(this.spacetime.mul(1.4).add(1));
     const rule = COSMOLOGICAL_RULES[this.ruleIndex] || COSMOLOGICAL_RULES[0];
     mult = mult.mul(rule.mult);
     const densityLvl = this.primordialLevels.star_density || 0;
@@ -224,61 +247,81 @@ export class GameState {
     mult = mult.mul(this.getCodexSetBonus('cosmic'));
     if (this.getCurrentAct().id === 4) {
       const warpLvl = this.getUpgradeLevel('warp_conduit') + this.getUpgradeLevel('dark_siphon');
-      const drag = Math.min(1.0, 0.55 + warpLvl * 0.04);
+      const drag = Math.min(1.0, 0.45 + warpLvl * 0.045);
       mult = mult.mul(drag);
     }
     return mult;
   }
 
-  getBaseAutoRate() {
-    let total = new BigNum(0, 0);
-    for (const upg of UPGRADES) {
-      if (upg.kind !== 'auto') continue;
-      const lvl = this.getUpgradeLevel(upg.id);
-      if (lvl > 0) total = total.add(BigNum.from(upg.basePower).mul(lvl));
-    }
-    total = total.mul(this.getGlobalMultiplier());
-    total = total.mul(this.getCodexSetBonus('milkyway'));
-    return total;
-  }
-
+  // Active ship harvest per star/object — the core driver of Universe #1 progression
   getActivePowerPerStar() {
     const lensLvl = this.getUpgradeLevel('sweep_lens');
-    const ampLvl = this.getUpgradeLevel('gas_siphon') + this.getUpgradeLevel('resonance_amp');
+    const ampLvl = this.getUpgradeLevel('gas_siphon');
+    const nurseryLvl = this.getUpgradeLevel('stellar_nursery');
+    const tetherLvl = this.getUpgradeLevel('arm_tether');
+    const forgeLvl = this.getUpgradeLevel('black_hole_forge');
+    const conduitLvl = this.getUpgradeLevel('warp_conduit');
+    const vaultLvl = this.getUpgradeLevel('horizon_vault');
     const lightLvl = this.primordialLevels.light_speed || 0;
     const ship = this.getActiveShip();
-    let base = new BigNum(1 + lensLvl * 1.5, 0);
-    const autoBonus = this.getBaseAutoRate().mul(0.28);
-    base = base.add(autoBonus);
-    base = base.mul(1 + ampLvl * 0.35);
+
+    let base = new BigNum(1, 0);
+    base = base.mul(Math.pow(1.45, lensLvl));
+    base = base.mul(1 + ampLvl * 0.50);
+    if (nurseryLvl > 0) base = base.mul(Math.pow(2.4, nurseryLvl));
+    if (tetherLvl > 0) base = base.mul(Math.pow(3.2, tetherLvl));
+    if (forgeLvl > 0) base = base.mul(Math.pow(4.5, forgeLvl));
+    if (conduitLvl > 0) base = base.mul(Math.pow(5.5, conduitLvl));
+    if (vaultLvl > 0) base = base.mul(Math.pow(7.0, vaultLvl));
+
+    base = base.mul(this.getGlobalMultiplier());
     base = base.mul(1 + lightLvl * 1.0);
     base = base.mul(ship.harvestMult);
     base = base.mul(this.getCodexSetBonus('local'));
     base = base.mul(this.resonance);
-    if (this.surgeTimer > 0) base = base.mul(3.0);
-    if (this.overchargeActive && this.overchargeBank > 0) base = base.mul(2.0);
+    if (this.surgeTimer > 0) base = base.mul(2.5);
+    if (this.overchargeActive && this.overchargeBank > 0) base = base.mul(1.75);
     return base;
+  }
+
+  // Collector per-object yield when physically clearing stars/gas/black holes in a selected sector
+  getCollectorHarvestPower() {
+    const ratio = this.getAutomationMirrorRatio();
+    if (ratio <= 0) return new BigNum(0, 0);
+    return this.getActivePowerPerStar().mul(ratio);
+  }
+
+  // Offline / Infinite-Mode passive baseline (never outperforms active engagement before Big Bang!)
+  getBaseAutoRate() {
+    const ratio = this.getAutomationMirrorRatio();
+    if (ratio <= 0) return new BigNum(0, 0);
+    // Calibrated to mirror active gliding cadence (~0.55 stars/s offline, capped <= 100% pre-Big Bang)
+    const activeEquivalent = this.getActivePowerPerStar().mul(0.55 * ratio);
+    return activeEquivalent.mul(this.getCodexSetBonus('milkyway'));
   }
 
   getPlayStateInfo() {
     const isInteractive = (Date.now() - this.lastActiveTime) < 4500;
-    const baseAuto = this.getBaseAutoRate();
-    let mult = 1.25;
-    let label = 'Drifting Passive (1.25×)';
-    if (isInteractive) {
-      mult = 1.25 * this.resonance;
-      label = `Gliding Active (${mult.toFixed(2)}×)`;
-    }
+    const ratio = this.getAutomationMirrorRatio();
+    const mirrorPct = Math.round(ratio * 100);
+    const offlineRate = this.getBaseAutoRate();
+    // Pre-Big Bang: online collectors earn mass by PHYSICALLY clearing selected sectors (0 free passive printing!)
+    // Post-Big Bang (Infinite Mode): unlocks continuous cosmic siphon on top of physical sector clearing.
+    const onlinePassiveRate = this.isInfiniteMode() ? offlineRate.mul(1.5) : new BigNum(0, 0);
+    let mult = 1.0;
+    let label = this.isInfiniteMode()
+      ? `Infinite Mode (Auto ${mirrorPct}% of Active)`
+      : (isInteractive ? `Gliding Active (${this.resonance.toFixed(2)}×)` : `Sector Drift • Auto ${mirrorPct}% Mirror`);
     if (this.surgeTimer > 0) {
-      mult *= 3.0;
+      mult *= 2.5;
       label = `Cosmic Surge (${mult.toFixed(1)}×)`;
     }
-    if (this.overchargeActive && this.overchargeBank > 0) mult *= 2.0;
     return {
       isInteractive,
       label,
-      onlineRate: baseAuto.mul(mult),
-      offlineRate: baseAuto.mul(1.0),
+      mirrorPct,
+      onlineRate: onlinePassiveRate,
+      offlineRate,
       effectiveMultiplier: mult
     };
   }
@@ -331,7 +374,7 @@ export class GameState {
   getPendingDarkMatter() {
     if (!this.fullUniverseUnlocked || this.runStars.lt(1e4)) return new BigNum(0, 0);
     const dampLvl = this.primordialLevels.dark_dampener || 0;
-    const raw = this.runStars.div(1e4).pow(0.55).mul(2).mul(Math.pow(5, dampLvl)).mul(this.getCodexSetBonus('galaxies'));
+    const raw = this.runStars.div(2.5e4).pow(0.36).mul(1.5).mul(Math.pow(3.5, dampLvl)).mul(this.getCodexSetBonus('galaxies'));
     return raw.gte(1) ? raw : new BigNum(0, 0);
   }
 
@@ -350,7 +393,7 @@ export class GameState {
   getPendingSpacetime() {
     if (!this.fullUniverseUnlocked || this.runStars.lt(1e11)) return new BigNum(0, 0);
     const dampLvl = this.primordialLevels.dark_dampener || 0;
-    const raw = this.runStars.div(1e11).pow(0.45).mul(2).mul(Math.pow(5, dampLvl)).mul(this.getCodexSetBonus('galaxies'));
+    const raw = this.runStars.div(2e11).pow(0.32).mul(1.4).mul(Math.pow(3.5, dampLvl)).mul(this.getCodexSetBonus('galaxies'));
     return raw.gte(1) ? raw : new BigNum(0, 0);
   }
 
@@ -433,28 +476,28 @@ export class GameState {
         name: 'Act 2: Milky Way Spiral Arms',
         stars: '2.5e5', lifetime: '5e5', dm: '0', st: '0', full: true,
         hull: 'manta', ships: ['dart', 'crescent', 'lantern', 'manta'],
-        upgrades: { sweep_lens: 8, warp_thrusters: 6, solar_probe: 10, dyson_harvester: 6 },
+        upgrades: { sweep_lens: 6, warp_thrusters: 5, solar_probe: 6, dyson_harvester: 4, von_neumann: 2 },
         pos: { x: -390, y: -880 }
       },
       act3: {
         name: 'Act 3: Supernova & Dark Matter',
         stars: '5e12', lifetime: '1e13', dm: '450', st: '0', full: true,
         hull: 'astrolabe', ships: ['dart', 'crescent', 'lantern', 'manta', 'astrolabe'],
-        upgrades: { sweep_lens: 14, warp_thrusters: 10, solar_probe: 15, dyson_harvester: 12, von_neumann: 8 },
+        upgrades: { sweep_lens: 9, warp_thrusters: 7, solar_probe: 8, dyson_harvester: 7, von_neumann: 6, stellar_nursery: 5 },
         pos: { x: 1850, y: -2350 }
       },
       act4: {
         name: 'Act 4: Singularity & Spacetime',
         stars: '5e18', lifetime: '1e19', dm: '8e4', st: '250', full: true,
         hull: 'astrolabe', ships: ['dart', 'crescent', 'lantern', 'manta', 'astrolabe'],
-        upgrades: { sweep_lens: 20, warp_thrusters: 13, solar_probe: 20, dyson_harvester: 16, von_neumann: 14 },
+        upgrades: { sweep_lens: 11, warp_thrusters: 9, solar_probe: 10, dyson_harvester: 9, von_neumann: 9, black_hole_forge: 6, warp_conduit: 5 },
         pos: { x: -2600, y: -3300 }
       },
       act5: {
         name: 'Act 5: Observable Horizon (Big Bang Ready)',
         stars: '8e22', lifetime: '8.2e22', dm: '5e7', st: '1.5e5', full: true,
         hull: 'astrolabe', ships: ['dart', 'crescent', 'lantern', 'manta', 'astrolabe'],
-        upgrades: { sweep_lens: 25, warp_thrusters: 15, solar_probe: 25, dyson_harvester: 20, von_neumann: 18 },
+        upgrades: { sweep_lens: 12, warp_thrusters: 10, solar_probe: 10, dyson_harvester: 10, von_neumann: 12, horizon_vault: 8 },
         pos: { x: 3400, y: 2600 }
       }
     };
