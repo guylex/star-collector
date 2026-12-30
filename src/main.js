@@ -4,7 +4,7 @@ import { GameState, LY_PER_WORLD_UNIT } from './engine/gameState.js';
 import { CosmicAudio } from './engine/audio.js';
 import { CODEX_ENTRIES, CODEX_SETS, MASS_MILESTONES, PHYSICS_SOURCES, TELESCOPE_IMAGES } from './data/codex.js';
 import { UPGRADES, SHIP_HULLS, COSMOLOGICAL_RULES, PRIMORDIAL_UPGRADES } from './data/upgrades.js';
-import { COSMIC_REGIONS, getRegionAt, getObjectsInCell, isVoidAt, CELL_SIZE, SECTOR_SIZE, getSectorCoords, getSectorStats } from './data/regions.js';
+import { COSMIC_REGIONS, OFFLINE_DESTINATIONS, getRegionAt, getObjectsInCell, isVoidAt, CELL_SIZE, SECTOR_SIZE, getSectorCoords, getSectorStats } from './data/regions.js';
 
 const state = new GameState();
 const audio = new CosmicAudio(MUSIC_TRACKS);
@@ -132,7 +132,7 @@ function tryRestoreLiveSession() {
 let canvas, ctx, mapCanvas, mapCtx;
 let width = 1000, height = 650;
 
-const BACKDROP_KEYS = ['backdrop', 'pillars', 'crab', 'andromeda'];
+const BACKDROP_KEYS = ['backdrop', 'helix', 'pillars', 'horsehead', 'crab', 'sombrero', 'andromeda', 'cosmic_web'];
 const backdropImgs = {};
 const backdropReady = {};
 BACKDROP_KEYS.forEach((k) => {
@@ -144,16 +144,21 @@ BACKDROP_KEYS.forEach((k) => {
 let bgCurrentKey = 'backdrop';
 let bgNextKey = 'backdrop';
 let bgFade = 1.0;
+let upgradeGlowPulse = 0;
+let autoBuyTimer = 0;
+let activeDroneBeams = [];
 
 function pickBackdropKeyForPos(wx, wy) {
   const reg = getRegionAt(wx, wy);
   const { sx, sy } = getSectorCoords(wx, wy);
-  if (reg.id === 'andromeda_bridge' || reg.id === 'cosmic_web' || reg.id === 'intergalactic_void') return 'andromeda';
-  if (reg.id === 'galactic_core' || reg.id === 'scutum_arm') return 'crab';
-  if (reg.id === 'perseus_arm' || reg.id === 'sagittarius_arm') return 'pillars';
-  // Gently vary across Orion Spur sectors so scenery evolves as you explore
-  const hash = Math.abs((sx * 7 + sy * 13) % 4);
-  return BACKDROP_KEYS[hash] || 'backdrop';
+  const h = Math.abs((sx * 7 + sy * 13 + sx * sy * 3) % 8);
+  if (reg.id === 'cosmic_web') return (h % 2 === 0) ? 'cosmic_web' : 'andromeda';
+  if (reg.id === 'andromeda_bridge' || reg.id === 'intergalactic_void') return (h % 2 === 0) ? 'andromeda' : 'sombrero';
+  if (reg.id === 'scutum_centaurus' || reg.id === 'galactic_core') return (h % 2 === 0) ? 'crab' : 'sombrero';
+  if (reg.id === 'perseus_arm') return (h % 2 === 0) ? 'pillars' : 'horsehead';
+  if (reg.id === 'sagittarius_arm') return (h % 2 === 0) ? 'horsehead' : 'helix';
+  if (reg.id === 'norma_outer') return (h % 2 === 0) ? 'helix' : 'backdrop';
+  return BACKDROP_KEYS[h] || 'backdrop';
 }
 
 const ship = { x: 0, y: 0, vx: 0, vy: 0, angle: -Math.PI / 2 };
@@ -192,10 +197,12 @@ function formatSci(num, unit = '') {
 }
 
 function triggerShipUpgradeFX(label, color = '#fde68a') {
-  shockwaves.push({ x: ship.x, y: ship.y, r: 16, maxR: 155, life: 1.0, color });
-  shockwaves.push({ x: ship.x, y: ship.y, r: 6, maxR: 98, life: 1.0, color: '#7dd3fc' });
-  spawnStardustBurst(ship.x, ship.y, color, 26);
-  floaters.push({ x: ship.x, y: ship.y - 26, text: label, color, life: 2.2 });
+  upgradeGlowPulse = 1.0;
+  shockwaves.push({ x: ship.x, y: ship.y, r: 18, maxR: 220, life: 1.15, color });
+  shockwaves.push({ x: ship.x, y: ship.y, r: 8, maxR: 145, life: 1.0, color: '#7dd3fc' });
+  shockwaves.push({ x: ship.x, y: ship.y, r: 4, maxR: 88, life: 0.9, color: '#ffffff' });
+  spawnStardustBurst(ship.x, ship.y, color, 44);
+  floaters.push({ x: ship.x, y: ship.y - 30, text: label, color, life: 2.4 });
 }
 
 function spawnLandmarks() {
@@ -457,6 +464,41 @@ function renderSidePanel() {
       </div>
     `;
     body.appendChild(vesselCard);
+
+    // Automation Suite Card (Auto-Pilot Harvester, Auto-Buy Upgrades, Orbiting Drones)
+    const droneCount = Math.min(24, state.getUpgradeLevel('solar_probe') + state.getUpgradeLevel('dyson_harvester') * 2 + state.getUpgradeLevel('von_neumann') * 2);
+    const autoCard = document.createElement('div');
+    autoCard.className = 'card';
+    autoCard.innerHTML = `
+      <div class="card-row">
+        <div class="card-title">Automation Suite</div>
+        <span class="badge-lvl">${droneCount} Active Drones</span>
+      </div>
+      <div class="card-sub">Let your vessel autopilot toward plotted waypoints or nearest uncollected stars and auto-invest mass into upgrades.</div>
+      <div class="auto-toggle-row">
+        <button id="toggleAutoPilotBtn" class="${state.autoPilotEnabled ? 'auto-on' : ''}">
+          ${state.autoPilotEnabled ? '✦ Auto-Pilot: ON' : 'Auto-Pilot: OFF'}
+        </button>
+        <button id="toggleAutoBuyBtn" class="${state.autoBuyEnabled ? 'auto-on' : ''}">
+          ${state.autoBuyEnabled ? '⚡ Auto-Buy: ON' : 'Auto-Buy: OFF'}
+        </button>
+      </div>
+    `;
+    autoCard.querySelector('#toggleAutoPilotBtn').addEventListener('click', () => {
+      audio.unlock();
+      state.autoPilotEnabled = !state.autoPilotEnabled;
+      state.save();
+      renderSidePanel();
+      updateHUD();
+    });
+    autoCard.querySelector('#toggleAutoBuyBtn').addEventListener('click', () => {
+      audio.unlock();
+      state.autoBuyEnabled = !state.autoBuyEnabled;
+      state.save();
+      renderSidePanel();
+      updateHUD();
+    });
+    body.appendChild(autoCard);
 
     const shipLbl = document.createElement('div');
     shipLbl.className = 'section-label';
@@ -1214,6 +1256,8 @@ function updateHUD() {
     `${secText} • ${distLy.toLocaleString('en-US')} ly from Sol • ${state.physicalStarsCount} Stars`;
 
   document.getElementById('starCount').textContent = state.stars.format();
+  const totalEl = document.getElementById('totalMassCount');
+  if (totalEl) totalEl.textContent = state.lifetimeStars.format();
   document.getElementById('actBadge').textContent = act.name;
   document.getElementById('cycleBadge').textContent = `Universe #${state.universeCycle}`;
   document.getElementById('codexCount').textContent = state.discoveredIds.length;
@@ -1428,20 +1472,47 @@ function drawShipHull(shipSx, shipSy, time) {
   ctx.translate(shipSx, shipSy);
   ctx.rotate(ship.angle);
 
-  // Visible thruster plume scaling dynamically with ship speed upgrades!
-  if (speedRatio > 0.08 || stats.thrusterLvl > 0) {
-    const plumeLen = (12 + stats.thrusterLvl * 3.5 + (hull.speedMult - 1) * 26) * (0.55 + speedRatio * 0.75);
+  // Multi-stage plasma thruster plumes & twin afterburners scaling visibly with speed upgrades
+  if (speedRatio > 0.06 || stats.thrusterLvl > 0) {
+    const flick = 0.92 + Math.sin(time * 26) * 0.08;
+    const plumeLen = (16 + stats.thrusterLvl * 5.2 + (hull.speedMult - 1) * 34) * (0.58 + speedRatio * 0.82) * flick;
+    const plumeW = 5 + Math.min(7, stats.thrusterLvl * 0.65);
     const plumeGrad = ctx.createLinearGradient(-6, 0, -6 - plumeLen, 0);
-    plumeGrad.addColorStop(0, stats.thrusterLvl >= 3 ? 'rgba(253, 230, 138, 0.92)' : 'rgba(125, 211, 252, 0.88)');
-    plumeGrad.addColorStop(0.5, 'rgba(125, 211, 252, 0.45)');
+    plumeGrad.addColorStop(0, '#ffffff');
+    plumeGrad.addColorStop(0.25, stats.thrusterLvl >= 3 ? 'rgba(253, 230, 138, 0.95)' : 'rgba(125, 211, 252, 0.92)');
+    plumeGrad.addColorStop(0.65, stats.thrusterLvl >= 6 ? 'rgba(196, 181, 253, 0.55)' : 'rgba(56, 189, 248, 0.42)');
     plumeGrad.addColorStop(1, 'rgba(125, 211, 252, 0)');
     ctx.fillStyle = plumeGrad;
     ctx.beginPath();
-    ctx.moveTo(-6, -4.5);
+    ctx.moveTo(-6, -plumeW);
     ctx.lineTo(-6 - plumeLen, 0);
-    ctx.lineTo(-6, 4.5);
+    ctx.lineTo(-6, plumeW);
     ctx.closePath();
     ctx.fill();
+    // Twin side ion nozzles unlock at Thrusters Lv 2+
+    if (stats.thrusterLvl >= 2) {
+      for (const side of [-1, 1]) {
+        const subLen = plumeLen * 0.62;
+        ctx.fillStyle = 'rgba(125, 211, 252, 0.58)';
+        ctx.beginPath();
+        ctx.moveTo(-4, side * 6.5);
+        ctx.lineTo(-4 - subLen, side * 9.5);
+        ctx.lineTo(-4, side * 11.5);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    // High-speed warp streaks at Thrusters Lv 4+
+    if (stats.thrusterLvl >= 4 && speedRatio > 0.35) {
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.35)';
+      ctx.lineWidth = 1.1;
+      for (let w = -1; w <= 1; w += 2) {
+        ctx.beginPath();
+        ctx.moveTo(4, w * 14);
+        ctx.lineTo(-22 - stats.thrusterLvl * 2.5, w * 18);
+        ctx.stroke();
+      }
+    }
   }
 
   const haloR = 34 + stats.thrusterLvl * 2.5;
@@ -1854,10 +1925,48 @@ function updateNavigationAndWorld(dt) {
       ship.vy += (dy / dist) * accel * pull * dt;
       state.registerActiveInput(0.02 * dt * 10);
     }
+  } else if (state.autoPilotEnabled) {
+    // Auto-Pilot Harvester: follow plotted waypoints first, else seek nearest uncollected star/gas/black hole
+    let targetX = null, targetY = null;
+    if (waypoints.length) {
+      targetX = waypoints[0].x;
+      targetY = waypoints[0].y;
+    } else {
+      const scan = getNearbyUncollectedObjects();
+      let bestD = Infinity;
+      for (const obj of [...scan.stars, ...scan.gas, ...scan.blackHoles]) {
+        const d = Math.hypot(obj.x - ship.x, obj.y - ship.y);
+        if (d < bestD) { bestD = d; targetX = obj.x; targetY = obj.y; }
+      }
+    }
+    if (targetX !== null) {
+      const dx = targetX - ship.x;
+      const dy = targetY - ship.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      ship.vx += (dx / dist) * accel * 0.88 * dt;
+      ship.vy += (dy / dist) * accel * 0.88 * dt;
+    } else {
+      ship.vx += Math.cos(performance.now() * 0.0003) * accel * 0.35 * dt;
+      ship.vy += Math.sin(performance.now() * 0.00025) * accel * 0.35 * dt;
+    }
   } else {
     ship.vx += Math.cos(performance.now() * 0.0002) * 8 * dt;
     ship.vy += Math.sin(performance.now() * 0.00017) * 8 * dt;
   }
+
+  // Auto-Buy Upgrades tick
+  if (state.autoBuyEnabled) {
+    autoBuyTimer += dt;
+    if (autoBuyTimer >= 0.85) {
+      autoBuyTimer = 0;
+      const bought = state.autoBuyCheapestUpgrade();
+      if (bought) {
+        triggerShipUpgradeFX(`⚡ Auto: ${bought.name}`, '#a7f3d0');
+        if (drawerOpen && activeTab === 'upgrades') renderSidePanel();
+      }
+    }
+  }
+  if (upgradeGlowPulse > 0) upgradeGlowPulse = Math.max(0, upgradeGlowPulse - dt * 1.4);
 
   const damp = Math.pow(0.18, dt);
   ship.vx *= damp;
@@ -2002,14 +2111,14 @@ function drawCosmos(dt) {
   ctx.fillStyle = '#03050d';
   ctx.fillRect(0, 0, width, height);
 
-  // Dynamically cross-fade NASA telescope backdrops as you travel (constant luminous brightness — no random dimming!)
+  // Silky gradual (~11s smoothstep) cross-fade across 8 cosmic backdrops at steady brightness
   const desiredBg = pickBackdropKeyForPos(ship.x, ship.y);
-  if (desiredBg !== bgNextKey && backdropReady[desiredBg]) {
+  if (desiredBg !== bgNextKey && bgFade >= 0.92 && backdropReady[desiredBg]) {
     bgCurrentKey = bgNextKey;
     bgNextKey = desiredBg;
     bgFade = 0;
   }
-  if (bgFade < 1) bgFade = Math.min(1, bgFade + dt * 0.45);
+  if (bgFade < 1) bgFade = Math.min(1, bgFade + dt * 0.09);
 
   const drawBackdropLayer = (key, alpha) => {
     const img = backdropImgs[key];
@@ -2027,8 +2136,9 @@ function drawCosmos(dt) {
     ctx.restore();
   };
   if (bgFade < 1) {
-    drawBackdropLayer(bgCurrentKey, 0.50 * (1 - bgFade));
-    drawBackdropLayer(bgNextKey, 0.50 * bgFade);
+    const eased = bgFade * bgFade * (3 - 2 * bgFade);
+    drawBackdropLayer(bgCurrentKey, 0.50 * (1 - eased));
+    drawBackdropLayer(bgNextKey, 0.50 * eased);
   } else {
     drawBackdropLayer(bgNextKey, 0.50);
   }
@@ -2167,20 +2277,72 @@ function drawCosmos(dt) {
     ctx.restore();
   }
 
-  ctx.strokeStyle = state.surgeTimer > 0 ? 'rgba(253, 230, 138, 0.28)' : 'rgba(125, 211, 252, 0.18)';
-  ctx.lineWidth = 1;
+  // Expanding Gravitational Lensing Field scaling visibly with Gravitational Lantern upgrades
+  const lensLvl = state.getUpgradeLevel('sweep_lens');
+  const outerR = pullRadius * 0.64;
+  const fieldGrad = ctx.createRadialGradient(shipSx, shipSy, outerR * 0.25, shipSx, shipSy, outerR);
+  fieldGrad.addColorStop(0, 'rgba(125, 211, 252, 0)');
+  fieldGrad.addColorStop(0.75, lensLvl >= 4 ? 'rgba(253, 230, 138, 0.07)' : 'rgba(125, 211, 252, 0.05)');
+  fieldGrad.addColorStop(1, state.surgeTimer > 0 || upgradeGlowPulse > 0 ? 'rgba(253, 230, 138, 0.28)' : 'rgba(125, 211, 252, 0.16)');
+  ctx.fillStyle = fieldGrad;
   ctx.beginPath();
-  ctx.arc(shipSx, shipSy, pullRadius * 0.62, 0, Math.PI * 2);
+  ctx.arc(shipSx, shipSy, outerR, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = state.surgeTimer > 0 || upgradeGlowPulse > 0 ? 'rgba(253, 230, 138, 0.45)' : 'rgba(125, 211, 252, 0.26)';
+  ctx.lineWidth = 1.25 + Math.min(1.5, lensLvl * 0.08);
+  ctx.beginPath();
+  ctx.arc(shipSx, shipSy, outerR, 0, Math.PI * 2);
   ctx.stroke();
 
-  const companions = Math.min(24, state.getUpgradeLevel('solar_probe') + state.getUpgradeLevel('dyson_harvester') * 2 + state.getUpgradeLevel('von_neumann') * 2);
-  for (let i = 0; i < companions; i++) {
-    const a = time * (0.6 + (i % 3) * 0.22) + (i * Math.PI * 2) / Math.max(1, companions);
-    const r = 34 + (i % 3) * 15;
-    ctx.fillStyle = i % 2 === 0 ? '#7dd3fc' : '#fde68a';
+  if (lensLvl >= 2) {
+    ctx.save();
+    ctx.translate(shipSx, shipSy);
+    ctx.rotate(time * 0.35);
+    ctx.strokeStyle = 'rgba(253, 230, 138, 0.28)';
+    ctx.lineWidth = 1.1;
+    ctx.setLineDash([8, 12]);
     ctx.beginPath();
-    ctx.arc(shipSx + Math.cos(a) * r, shipSy + Math.sin(a) * r, 2.3, 0, Math.PI * 2);
+    ctx.arc(0, 0, outerR * 0.82, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  // Active Orbiting Collector Drones with visible golden harvest beams to nearby stars/gas!
+  const companions = Math.min(24, state.getUpgradeLevel('solar_probe') + state.getUpgradeLevel('dyson_harvester') * 2 + state.getUpgradeLevel('von_neumann') * 2);
+  const beamTargets = [...nearby.stars, ...nearby.gas].filter((o) => Math.hypot(o.x - ship.x, o.y - ship.y) < pullRadius * 1.35);
+  for (let i = 0; i < companions; i++) {
+    const a = time * (0.65 + (i % 3) * 0.22) + (i * Math.PI * 2) / Math.max(1, companions);
+    const r = 36 + (i % 3) * 18;
+    const dx = shipSx + Math.cos(a) * r;
+    const dy = shipSy + Math.sin(a) * r;
+    // Draw golden tether beam to a nearby target if available
+    if (beamTargets.length && i < Math.min(6, beamTargets.length)) {
+      const tgt = beamTargets[i % beamTargets.length];
+      const tx = halfW + (tgt.x - cam.x);
+      const ty = halfH + (tgt.y - cam.y);
+      ctx.strokeStyle = i % 2 === 0 ? 'rgba(253, 230, 138, 0.42)' : 'rgba(125, 211, 252, 0.42)';
+      ctx.lineWidth = 1.15;
+      ctx.beginPath();
+      ctx.moveTo(dx, dy);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+    }
+    // Drone glow + triangular glider silhouette
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(125, 211, 252, 0.30)' : 'rgba(253, 230, 138, 0.30)';
+    ctx.beginPath();
+    ctx.arc(dx, dy, 6, 0, Math.PI * 2);
     ctx.fill();
+    ctx.save();
+    ctx.translate(dx, dy);
+    ctx.rotate(a + Math.PI / 2);
+    ctx.fillStyle = i % 2 === 0 ? '#bae6fd' : '#fde68a';
+    ctx.beginPath();
+    ctx.moveTo(4.5, 0); ctx.lineTo(-3, -2.5); ctx.lineTo(-1.5, 0); ctx.lineTo(-3, 2.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
   }
 
   drawShipHull(shipSx, shipSy, time);
@@ -2396,9 +2558,11 @@ window.addEventListener('load', () => {
   document.getElementById('enterCosmosBtn').addEventListener('click', () => {
     enterCosmosNow();
     if (offlineReport && offlineReport.gained.gt(0)) {
+      const landed = applyOfflineLanding(offlineReport);
+      const landNote = landed ? `<br/><br/>Your ship completed its offline flight (${landed.distLy.toLocaleString('en-US')} ly) and landed at <b>${landed.name}</b>.` : '';
       showModal(
-        'Welcome Back to the Cosmos',
-        `While you were away (${Math.floor(offlineReport.seconds)}s), your companions drifted at the <b>1.0× Offline Rate</b> and gathered <b>${offlineReport.gained.format()} M☉</b>, banking <b>${Math.floor(offlineReport.overchargeAdded)}s</b> of Rested Overcharge.`,
+        landed ? `Welcome Back — Arrived at ${landed.name}` : 'Welcome Back to the Cosmos',
+        `While you were away (${Math.floor(offlineReport.seconds)}s), your companions drifted at the <b>1.0× Offline Rate</b> and gathered <b>${offlineReport.gained.format()} M☉</b>, banking <b>${Math.floor(offlineReport.overchargeAdded)}s</b> of Rested Overcharge.${landNote}`,
         [{ label: 'Continue Drifting', cls: 'primary' }]
       );
     }
@@ -2433,6 +2597,32 @@ window.addEventListener('load', () => {
   });
   window.addEventListener('pointerup', () => { pointer.down = false; });
   canvas.addEventListener('pointerleave', () => { pointer.active = false; });
+
+  // Mobile iOS / Android two-finger pinch-to-zoom
+  let pinchStartDist = 0;
+  let pinchStartZoom = 1.0;
+  canvas.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 2) {
+      pointer.down = false;
+      pinchStartDist = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+      pinchStartZoom = targetCamZoom;
+    }
+  }, { passive: true });
+  canvas.addEventListener('touchmove', (e) => {
+    if (e.touches.length === 2 && pinchStartDist > 0) {
+      const d = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+      const nextZ = Math.max(0.28, Math.min(1.35, pinchStartZoom * (d / pinchStartDist)));
+      targetCamZoom = nextZ;
+      const zr = document.getElementById('zoomReadout');
+      if (zr) zr.textContent = `${targetCamZoom.toFixed(2).replace(/0$/, '')}×`;
+    }
+  }, { passive: true });
 
   mapCanvas.addEventListener('click', (e) => {
     const rect = mapCanvas.getBoundingClientRect();
@@ -2630,13 +2820,86 @@ window.addEventListener('load', () => {
     audio.unlock();
     if (state.overchargeBank > 0) { state.overchargeActive = !state.overchargeActive; updateHUD(); }
   });
+  function resolveOfflineDestination() {
+    const destId = state.offlineDestinationId || 'stay';
+    if (destId === 'stay') return null;
+    if (destId === 'waypoint') {
+      if (!waypoints.length) return null;
+      const last = waypoints[waypoints.length - 1];
+      return { id: 'waypoint', name: last.label || 'Final Plotted Waypoint', x: last.x, y: last.y };
+    }
+    const found = OFFLINE_DESTINATIONS.find((d) => d.id === destId);
+    if (!found || found.x === null) return null;
+    return found;
+  }
+
+  function applyOfflineLanding(offlineRes) {
+    const dest = resolveOfflineDestination();
+    if (!dest) return null;
+    const dist = Math.hypot(dest.x - ship.x, dest.y - ship.y);
+    state.distanceTraveledWorld += dist;
+    ship.x = dest.x;
+    ship.y = dest.y;
+    ship.vx = 0;
+    ship.vy = 0;
+    cam.x = ship.x;
+    cam.y = ship.y;
+    if (dest.id === 'waypoint') waypoints = [];
+    state.save();
+    saveLiveSession();
+    return { name: dest.name, distLy: Math.round(dist * LY_PER_WORLD_UNIT) };
+  }
+
+  function syncOfflineDestSelects() {
+    const optsHtml = OFFLINE_DESTINATIONS.map((d) => `<option value="${d.id}">${d.name}</option>`).join('');
+    ['settingsOfflineDest', 'mapOfflineDest'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.innerHTML = optsHtml;
+      el.value = state.offlineDestinationId || 'orion_nebula';
+      el.onchange = () => {
+        state.offlineDestinationId = el.value;
+        state.save();
+        ['settingsOfflineDest', 'mapOfflineDest'].forEach((other) => {
+          const o = document.getElementById(other);
+          if (o && o !== el) o.value = state.offlineDestinationId;
+        });
+      };
+    });
+  }
+  syncOfflineDestSelects();
+
+  document.getElementById('layerJumpBtn')?.addEventListener('click', () => {
+    audio.unlock();
+    const sel = document.getElementById('layerJumpSelect');
+    const presetId = sel ? sel.value : 'act2';
+    const p = state.jumpToLayerPreset(presetId);
+    ship.x = p.pos.x;
+    ship.y = p.pos.y;
+    ship.vx = 0;
+    ship.vy = 0;
+    cam.x = ship.x;
+    cam.y = ship.y;
+    if (earthIntro.active) finishEarthIntro(true);
+    toggleSettings(false);
+    triggerShipUpgradeFX(`⚡ ${p.name}`, '#fde68a');
+    updateHUD();
+    if (drawerOpen) renderSidePanel();
+    saveLiveSession();
+  });
+
   document.getElementById('simOfflineBtn').addEventListener('click', () => {
     audio.unlock();
     toggleSettings(false);
     const res = state.applyOfflineSeconds(900);
+    const landed = applyOfflineLanding(res);
+    const landNote = landed
+      ? `<br/><br/><b>Offline Flight Complete:</b> Your vessel cruised <b>${landed.distLy.toLocaleString('en-US')} ly</b> and landed cleanly at <b>${landed.name}</b>.`
+      : '';
+    updateHUD();
     showModal(
-      'Simulated 15 Minutes Offline (1.0× Rate)',
-      `Your automated companions gathered <b>${res.gained.format()} M☉</b> at the 1.0× offline rate and banked <b>${Math.floor(res.overchargeAdded)}s</b> of Rested Overcharge.`,
+      landed ? `Arrived at ${landed.name}` : 'Simulated 15 Minutes Offline (1.0× Rate)',
+      `Your automated companions gathered <b>${res.gained.format()} M☉</b> at the 1.0× offline rate and banked <b>${Math.floor(res.overchargeAdded)}s</b> of Rested Overcharge.${landNote}`,
       [{ label: 'Return to Space', cls: 'primary', onClick: () => { if (drawerOpen) renderSidePanel(); } }]
     );
   });

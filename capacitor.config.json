@@ -1,0 +1,18 @@
+{
+  "appId": "com.starcollector.game",
+  "appName": "Star Collector",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  },
+  "ios": {
+    "contentInset": "never",
+    "preferredContentMode": "mobile",
+    "backgroundColor": "#03050d"
+  },
+  "android": {
+    "backgroundColor": "#03050d",
+    "allowMixedContent": false
+  }
+}

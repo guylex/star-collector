@@ -54,6 +54,11 @@ export class GameState {
     this.unlockedShips = ['dart'];
     this.activeShipId = 'dart';
 
+    // Incremental Automation & Offline Flight Destination
+    this.autoPilotEnabled = false;
+    this.autoBuyEnabled = false;
+    this.offlineDestinationId = 'orion_nebula';
+
     this.resonance = 1.0;
     this.lastActiveTime = Date.now();
     this.surgeTimer = 0;
@@ -392,6 +397,82 @@ export class GameState {
     return true;
   }
 
+  autoBuyCheapestUpgrade() {
+    const currentAct = this.getCurrentAct().id;
+    const maxAct = currentAct + (this.fullUniverseUnlocked ? 1 : 0);
+    let best = null;
+    let bestCost = null;
+    for (const u of UPGRADES) {
+      if (u.act > maxAct) continue;
+      if (u.act > 1 && !this.fullUniverseUnlocked) continue;
+      const lvl = this.getUpgradeLevel(u.id);
+      if (lvl >= u.maxLevel) continue;
+      const cost = this.getUpgradeCost(u);
+      if (this.stars.gte(cost) && (!bestCost || cost.lt(bestCost))) {
+        best = u;
+        bestCost = cost;
+      }
+    }
+    if (best && this.buyUpgrade(best.id)) return best;
+    return null;
+  }
+
+  jumpToLayerPreset(presetId) {
+    this.collectedStarIds.add('sol_origin');
+    const presets = {
+      act1: {
+        name: 'Act 1: Orion Spur',
+        stars: '35', lifetime: '60', dm: '0', st: '0', full: false,
+        hull: 'crescent', ships: ['dart', 'crescent'],
+        upgrades: { sweep_lens: 3, warp_thrusters: 2, solar_probe: 3 },
+        pos: { x: 180, y: -120 }
+      },
+      act2: {
+        name: 'Act 2: Milky Way Spiral Arms',
+        stars: '2.5e5', lifetime: '5e5', dm: '0', st: '0', full: true,
+        hull: 'manta', ships: ['dart', 'crescent', 'lantern', 'manta'],
+        upgrades: { sweep_lens: 8, warp_thrusters: 6, solar_probe: 10, dyson_harvester: 6 },
+        pos: { x: -390, y: -880 }
+      },
+      act3: {
+        name: 'Act 3: Supernova & Dark Matter',
+        stars: '5e12', lifetime: '1e13', dm: '450', st: '0', full: true,
+        hull: 'astrolabe', ships: ['dart', 'crescent', 'lantern', 'manta', 'astrolabe'],
+        upgrades: { sweep_lens: 14, warp_thrusters: 10, solar_probe: 15, dyson_harvester: 12, von_neumann: 8 },
+        pos: { x: 1850, y: -2350 }
+      },
+      act4: {
+        name: 'Act 4: Singularity & Spacetime',
+        stars: '5e18', lifetime: '1e19', dm: '8e4', st: '250', full: true,
+        hull: 'astrolabe', ships: ['dart', 'crescent', 'lantern', 'manta', 'astrolabe'],
+        upgrades: { sweep_lens: 20, warp_thrusters: 13, solar_probe: 20, dyson_harvester: 16, von_neumann: 14 },
+        pos: { x: -2600, y: -3300 }
+      },
+      act5: {
+        name: 'Act 5: Observable Horizon (Big Bang Ready)',
+        stars: '8e22', lifetime: '8.2e22', dm: '5e7', st: '1.5e5', full: true,
+        hull: 'astrolabe', ships: ['dart', 'crescent', 'lantern', 'manta', 'astrolabe'],
+        upgrades: { sweep_lens: 25, warp_thrusters: 15, solar_probe: 25, dyson_harvester: 20, von_neumann: 18 },
+        pos: { x: 3400, y: 2600 }
+      }
+    };
+    const p = presets[presetId] || presets.act2;
+    this.fullUniverseUnlocked = p.full;
+    this.stars = BigNum.from(p.stars);
+    this.lifetimeStars = BigNum.from(p.lifetime);
+    this.runStars = BigNum.from(p.lifetime);
+    this.darkMatter = BigNum.from(p.dm);
+    this.spacetime = BigNum.from(p.st);
+    this.unlockedShips = [...p.ships];
+    this.activeShipId = p.hull;
+    for (const [k, v] of Object.entries(p.upgrades)) {
+      this.upgradeLevels[k] = Math.max(this.upgradeLevels[k] || 0, v);
+    }
+    this.autoPilotEnabled = true;
+    this.save();
+    return p;
+  }
+
   applyOfflineSeconds(seconds) {
     const capped = Math.min(seconds, 86400);
     if (capped <= 0) return { gained: new BigNum(0, 0), overchargeAdded: 0, seconds: 0 };
@@ -445,6 +526,9 @@ export class GameState {
       distanceTraveledWorld: this.distanceTraveledWorld,
       unlockedShips: this.unlockedShips,
       activeShipId: this.activeShipId,
+      autoPilotEnabled: this.autoPilotEnabled,
+      autoBuyEnabled: this.autoBuyEnabled,
+      offlineDestinationId: this.offlineDestinationId,
       overchargeBank: this.overchargeBank,
       lastSaveTimestamp: this.lastSaveTimestamp
     };
@@ -475,6 +559,9 @@ export class GameState {
     this.distanceTraveledWorld = data.distanceTraveledWorld || 0;
     this.unlockedShips = Array.isArray(data.unlockedShips) && data.unlockedShips.length ? data.unlockedShips : ['dart'];
     this.activeShipId = data.activeShipId || 'dart';
+    this.autoPilotEnabled = Boolean(data.autoPilotEnabled);
+    this.autoBuyEnabled = Boolean(data.autoBuyEnabled);
+    this.offlineDestinationId = data.offlineDestinationId || 'orion_nebula';
     this.overchargeBank = data.overchargeBank || 0;
     const elapsedSec = Math.max(0, (Date.now() - (data.lastSaveTimestamp || Date.now())) / 1000);
     if (elapsedSec > 10 && this.getBaseAutoRate().gt(0)) {

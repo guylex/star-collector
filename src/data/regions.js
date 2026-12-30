@@ -343,3 +343,15 @@ export function getSectorStats(sx, sy, collectedSet) {
   const cleared = total > 0 && collected >= total;
   return { id, code, sx, sy, total, collected, pct, cleared, empty: total === 0 };
 }
+
+export const OFFLINE_DESTINATIONS = [
+  { id: 'stay', name: 'Drift in Current Sector', x: null, y: null, note: 'Gather mass locally while away' },
+  { id: 'waypoint', name: 'Final Plotted Waypoint', x: null, y: null, note: 'Land at the end of your plotted route' },
+  { id: 'orion_nebula', name: 'Orion Nebula (Orion Spur)', x: 340, y: -210, note: 'Stellar nursery ~1,344 ly away' },
+  { id: 'crab_nebula', name: 'Crab Nebula (Perseus Arm)', x: -390, y: -880, note: 'Supernova remnant in outer arm' },
+  { id: 'pillars', name: 'Pillars of Creation (Sagittarius Arm)', x: 260, y: 940, note: 'Eagle Nebula gas towers' },
+  { id: 'sgra', name: 'Sagittarius A* (Galactic Core)', x: 120, y: 1850, note: 'Supermassive Milky Way core' },
+  { id: 'andromeda', name: 'Andromeda Bridge (M31)', x: 1850, y: -2350, note: 'Spiral neighbor across the void' },
+  { id: 'm87', name: 'Virgo Cluster (M87* / Pōwehi)', x: -2600, y: -3300, note: 'Giant elliptical galaxy core' },
+  { id: 'cosmic_web', name: 'Cosmic Web Deep Field', x: 3400, y: 2600, note: 'Supercluster filament nexus' }
+];

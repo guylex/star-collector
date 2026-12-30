@@ -460,3 +460,118 @@ button.muted-pill { opacity: 0.6; color: var(--muted); }
   max-height: 76vh !important;
   overflow-y: auto !important;
 }
+
+/* === Turn 13: Dual Mass Measures, Automation Suite & iOS/Android Mobile Readiness === */
+.mass-metrics {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.mass-block {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.mass-label {
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.11em;
+  color: rgba(186, 214, 255, 0.72);
+  font-weight: 600;
+}
+.mass-divider {
+  width: 1px;
+  height: 30px;
+  background: rgba(148, 163, 184, 0.24);
+}
+.total-mass-counter {
+  font-size: 19px;
+  font-weight: 700;
+  color: #fde68a;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+}
+.auto-toggle-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.auto-toggle-row button {
+  flex: 1;
+  font-size: 11.5px;
+  padding: 7px 9px;
+}
+.auto-on {
+  background: rgba(16, 185, 129, 0.22) !important;
+  border-color: rgba(52, 211, 153, 0.65) !important;
+  color: #a7f3d0 !important;
+}
+/* Safe-area insets for notched iOS / Android devices */
+.hud-top {
+  padding-top: max(14px, env(safe-area-inset-top));
+  padding-left: max(16px, env(safe-area-inset-left));
+  padding-right: max(16px, env(safe-area-inset-right));
+}
+.bottom-hint {
+  bottom: max(14px, env(safe-area-inset-bottom));
+}
+.flight-zoom-pill {
+  bottom: max(16px, env(safe-area-inset-bottom));
+  right: max(16px, env(safe-area-inset-right));
+}
+.discovery-toast, .region-transition {
+  left: max(18px, env(safe-area-inset-left));
+  bottom: max(56px, calc(env(safe-area-inset-bottom) + 48px));
+}
+#starCanvas {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+@media (max-width: 760px) {
+  .hud-top {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: max(10px, env(safe-area-inset-top)) 10px 0 10px;
+  }
+  .nav-cluster {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 5px;
+  }
+  .nav-cluster button {
+    padding: 6px 9px;
+    font-size: 11.5px;
+  }
+  .counter-card {
+    padding: 9px 12px;
+  }
+  .star-counter {
+    font-size: 20px;
+  }
+  .total-mass-counter {
+    font-size: 16px;
+  }
+  .location-banner {
+    display: none;
+  }
+  .drawer {
+    width: 100vw;
+    max-width: 100vw;
+  }
+  .map-panel {
+    grid-template-columns: 1fr;
+    grid-template-rows: 58% 42%;
+    height: 94vh;
+    width: 96vw;
+  }
+  .settings-popover {
+    right: 10px;
+    left: 10px;
+    width: auto;
+    max-height: 76vh;
+    overflow-y: auto;
+  }
+}

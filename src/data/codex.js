@@ -4,7 +4,11 @@ export const TELESCOPE_IMAGES = {
   backdrop: 'assets/jwst_backdrop.jpg',
   pillars: 'assets/pillars_nebula.jpg',
   andromeda: 'assets/andromeda_m31.jpg',
-  crab: 'assets/crab_nebula.jpg'
+  crab: 'assets/crab_nebula.jpg',
+  helix: 'assets/helix_nebula.jpg',
+  sombrero: 'assets/sombrero_galaxy.jpg',
+  horsehead: 'assets/horsehead_nebula.jpg',
+  cosmic_web: 'assets/cosmic_web_field.jpg'
 };
 
 export const PHYSICS_SOURCES = [

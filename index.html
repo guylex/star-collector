@@ -2,7 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Star Collector" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#03050d" />
+  <link rel="manifest" href="manifest.webmanifest" />
   <title>Star Collector — Gather the Mass of the Observable Universe</title>
   <link rel="stylesheet" href="src/styles.css" />
 </head>
@@ -14,19 +20,14 @@
 
     <canvas id="starCanvas"></canvas>
 
-    <!-- Cinematic Entry Screen -->
+    <!-- Minimalist Cinematic Entry Screen -->
     <div class="title-curtain" id="titleCurtain">
-      <div class="title-eyebrow">Observable Universe Incremental</div>
       <h1 class="title-main">Star Collector</h1>
-      <p class="title-sub">
-        Drift across the Milky Way's spiral arms, empty cosmic voids, nebular gas clouds, and black holes. Track real relativistic travel physics and cosmic mass milestones as you gather the 7.5 × 10<sup>22</sup> M<sub>☉</sub> mass of the observable universe.
-      </p>
       <div class="title-actions">
         <button class="gold" id="enterCosmosBtn">Enter the Cosmos</button>
         <button id="titleLoadBtn">Named Saves</button>
         <button id="titleNewBtn" style="display:none;">New Universe</button>
       </div>
-      <div class="title-footer-note">Headphones recommended • 4 Lo-Fi tracks, human-cadence voice narration &amp; real NASA astrophysics</div>
     </div>
 
     
@@ -60,7 +61,17 @@
     <header class="hud-top zen-hidden" id="hudTop">
       <div class="hud-left">
         <div class="counter-card">
-          <div class="star-counter"><span id="starCount">0</span> M<sub>☉</sub></div>
+          <div class="mass-metrics">
+            <div class="mass-block">
+              <div class="mass-label">Available to Spend</div>
+              <div class="star-counter"><span id="starCount">0</span> M<sub>☉</sub></div>
+            </div>
+            <div class="mass-divider"></div>
+            <div class="mass-block">
+              <div class="mass-label">Total Mass Collected</div>
+              <div class="total-mass-counter"><span id="totalMassCount">0</span> M<sub>☉</sub></div>
+            </div>
+          </div>
           <div class="sub-meta">
             <span id="actBadge">Act 1: Orion Spur</span>
             <span>•</span>
@@ -130,14 +141,31 @@
       </div>
 
       <div class="settings-group">
-        <div class="section-label">Journey &amp; Playtest</div>
-        <div class="settings-row">
-          <button id="openSavesBtn">Named Saves</button>
-          <button id="openPrestigeBtn">Prestige</button>
-        </div>
+        <div class="section-label">Offline Flight Destination</div>
+        <select id="settingsOfflineDest" class="voice-select" title="Destination your ship lands at while offline"></select>
         <div class="settings-row">
           <button id="simOfflineBtn">Sim Offline +15m</button>
           <button id="warpBtn">Speed: 1×</button>
+        </div>
+      </div>
+
+      <div class="settings-group">
+        <div class="section-label">Late-Layer Playtest Jump</div>
+        <select id="layerJumpSelect" class="voice-select" title="Jump directly to any progression layer for testing">
+          <option value="act1">Act 1 — Orion Spur (35 M☉)</option>
+          <option value="act2">Act 2 — Milky Way Spiral Arms (250K M☉)</option>
+          <option value="act3">Act 3 — Supernova &amp; Dark Matter (5T M☉)</option>
+          <option value="act4">Act 4 — Singularity &amp; Spacetime (5Qi M☉)</option>
+          <option value="act5">Act 5 — Big Bang Ready (8×10²² M☉)</option>
+        </select>
+        <button id="layerJumpBtn" class="full-btn gold">⚡ Jump to Selected Layer</button>
+      </div>
+
+      <div class="settings-group">
+        <div class="section-label">Journey &amp; Saves</div>
+        <div class="settings-row">
+          <button id="openSavesBtn">Named Saves</button>
+          <button id="openPrestigeBtn">Prestige</button>
         </div>
         <button id="replayLaunchBtn" class="full-btn">🌍 Replay Earth → Sun Launch</button>
       </div>
@@ -206,6 +234,11 @@
               <button id="undoWaypointBtn">Undo WP</button>
               <button id="clearWaypointBtn">Clear Route</button>
             </div>
+          </div>
+          <div class="card">
+            <div class="card-title">Offline Flight Destination</div>
+            <div class="card-sub">Step away and your ship will cruise here, gather mass en route, and land on arrival.</div>
+            <select id="mapOfflineDest" class="voice-select" style="margin-top:6px;"></select>
           </div>
           <div class="section-label">Astronomical Regions</div>
           <div id="mapRegionList" style="display:flex;flex-direction:column;gap:8px;"></div>

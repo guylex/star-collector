@@ -1,0 +1,15 @@
+{
+  "name": "Star Collector",
+  "short_name": "Star Collector",
+  "description": "Cinematic incremental space exploration across the Milky Way and Observable Universe.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#03050d",
+  "theme_color": "#03050d",
+  "categories": [
+    "games",
+    "education",
+    "entertainment"
+  ]
+}
