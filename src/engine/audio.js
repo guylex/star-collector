@@ -88,26 +88,8 @@ export class CosmicAudio {
     this.speechQueue = [];
     this.isSpeaking = false;
     this.speechGapTimer = null;
-    this.cachedVoices = [];
-    this.ambientStarted = false;
-    this.trackIndex = 0;
-    this.chordIndex = 0;
-    this.stepsInTrack = 0;
-    this.onTrackChange = null;
-    this.onSpeechStateChange = null;
-    this.onVoicesLoaded = null;
-
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      const refresh = () => {
-        try {
-          this.cachedVoices = window.speechSynthesis.getVoices() || [];
-          if (this.onVoicesLoaded) this.onVoicesLoaded(this.getRankedEnglishVoices());
-        } catch (_) {}
-      };
-      refresh();
-      try { window.speechSynthesis.addEventListener('voiceschanged', refresh); } catch (_) {}
-      setTimeout(refresh, 600);
-    }
+    this.currentAudio = null;
+    this.onVoicesReady = null;
   }
 
   getCurrentTrack() {
@@ -138,92 +120,13 @@ export class CosmicAudio {
     this.stopSpeech();
   }
 
-  _voiceHumanScore(v, desiredGender = null) {
-    let s = 0;
-    const n = v.name || '';
-    if (/en[-_](US|GB|AU|IE|CA)/i.test(v.lang)) s += 12;
-    // Strong preference for modern cloud/neural/enhanced human voices
-    if (/(Natural|Neural|Online|Studio|Wavenet|Siri)/i.test(n)) s += 55;
-    if (/(Enhanced|Premium)/i.test(n)) s += 42;
-    if (/Google/i.test(n)) s += 36;
-    if (v.localService === false) s += 20;
-    if (ROBOTIC_HINTS.test(n)) s -= 65;
-
-    if (desiredGender === 'female') {
-      if (FEMALE_HINTS.test(n)) s += 30;
-      else if (MALE_HINTS.test(n)) s -= 28;
-    } else if (desiredGender === 'male') {
-      if (MALE_HINTS.test(n)) s += 30;
-      else if (FEMALE_HINTS.test(n)) s -= 28;
-    }
-    return s;
-  }
-
-  getRankedEnglishVoices() {
-    const voices = (this.cachedVoices && this.cachedVoices.length)
-      ? this.cachedVoices
-      : (typeof window !== 'undefined' && 'speechSynthesis' in window ? window.speechSynthesis.getVoices() : []);
-    const en = voices.filter((v) => /^en/i.test(v.lang) && !/(Bells|Boing|Zarvox|Trinoids|Cellos|Organ|Whisper)/i.test(v.name));
-    return [...en].sort((a, b) => this._voiceHumanScore(b) - this._voiceHumanScore(a));
-  }
-
-  pickHumanVoice(desiredGender) {
-    const rawVoices = (this.cachedVoices && this.cachedVoices.length)
-      ? this.cachedVoices
-      : (typeof window !== 'undefined' && 'speechSynthesis' in window ? window.speechSynthesis.getVoices() : []);
-    const allVoices = rawVoices.filter((v) => !/(Bells|Boing|Zarvox|Trinoids|Cellos|Organ|Whisper)/i.test(v.name));
-    if (!allVoices.length) return null;
-
-    const targetLang = this.languageCode || 'en-US';
-    const baseLang = targetLang.split('-')[0].toLowerCase();
-
-    // Respect approved persona gender/accent if user picked one of the 8 curated options
-    let effGender = desiredGender;
-    let effLocale = targetLang;
-    if (this.customVoiceName && this.customVoiceName !== 'auto') {
-      if (/^(leda|despina)/i.test(this.customVoiceName)) effGender = 'female';
-      else if (/^(algieba|umbriel)/i.test(this.customVoiceName)) effGender = 'male';
-      if (/_uk$/i.test(this.customVoiceName) && baseLang === 'en') effLocale = 'en-GB';
-      else if (/_us$/i.test(this.customVoiceName) && baseLang === 'en') effLocale = 'en-US';
-    }
-
-    const exactLocalePool = allVoices.filter((v) => (v.lang || '').toLowerCase().replace('_', '-') === effLocale.toLowerCase());
-    const langPool = allVoices.filter((v) => (v.lang || '').toLowerCase().startsWith(baseLang));
-    const pool = exactLocalePool.length ? exactLocalePool : (langPool.length ? langPool : allVoices);
-
-    const sorted = [...pool].sort((a, b) => this._voiceHumanScore(b, effGender) - this._voiceHumanScore(a, effGender));
-    return sorted[0] || pool[0];
-  }
-
-  // Natural sentence chunking prevents flat robotic monotone delivery
-  _splitIntoNaturalPhrases(text) {
-    const clean = String(text).replace(/\s+/g, ' ').trim();
-    const parts = clean.match(/[^.!?]+[.!?]*/g) || [clean];
-    return parts.map((p) => p.trim()).filter(Boolean);
-  }
-
-  // Enqueues narration without cutting off currently playing facts unless interrupt=true
-  speak(text, force = false, interrupt = false) {
-    if ((!this.voiceEnabled && !force) || !text || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    const cleanText = String(text).replace(/\s+/g, ' ').trim();
-    if (!cleanText) return;
-
+  // Pure Studio Human Narration Queue (ZERO robotic browser browser-tts)
+  playNarration(audioSrc, force = false, interrupt = false) {
+    if ((!this.voiceEnabled && !force) || !audioSrc) return;
     if (interrupt) {
       this.stopSpeech();
-    } else if (this.speechQueue.some((item) => item.fullText === cleanText)) {
-      return;
     }
-
-    const gender = this.voiceMode === 'alternate' ? this.nextGender : this.voiceMode;
-    if (this.voiceMode === 'alternate') {
-      this.nextGender = this.nextGender === 'female' ? 'male' : 'female';
-    }
-
-    this.speechQueue.push({
-      fullText: cleanText,
-      phrases: this._splitIntoNaturalPhrases(cleanText),
-      gender
-    });
+    this.speechQueue.push(audioSrc);
     if (!this.isSpeaking) {
       this._drainSpeechQueue();
     } else if (this.onSpeechStateChange) {
@@ -231,62 +134,50 @@ export class CosmicAudio {
     }
   }
 
-  _drainSpeechQueue() {
-    if (this.isSpeaking || !this.speechQueue.length) return;
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  // Alias kept for compatibility — accepts a studio audio URL/data URI only (never browser TTS)
+  speak(audioSrcOrText, force = false, interrupt = false) {
+    if (typeof audioSrcOrText === 'string' && (/^(assets\/|data:audio\/|https?:\/\/)/i.test(audioSrcOrText))) {
+      this.playNarration(audioSrcOrText, force, interrupt);
+    }
+  }
 
-    const job = this.speechQueue.shift();
-    const chosenVoice = this.pickHumanVoice(job.gender);
+  _drainSpeechQueue() {
+    if (!this.speechQueue.length) {
+      this.isSpeaking = false;
+      this.currentAudio = null;
+      if (this.onSpeechStateChange) this.onSpeechStateChange(false, 0);
+      return;
+    }
+    const nextSrc = this.speechQueue.shift();
     this.isSpeaking = true;
     if (this.onSpeechStateChange) this.onSpeechStateChange(true, this.speechQueue.length);
 
-    let phraseIdx = 0;
-    const speakNextPhrase = () => {
-      if (!this.isSpeaking) return;
-      if (phraseIdx >= job.phrases.length) {
-        this.isSpeaking = false;
-        if (this.onSpeechStateChange) this.onSpeechStateChange(false, this.speechQueue.length);
-        if (this.speechQueue.length > 0) {
-          this.speechGapTimer = setTimeout(() => this._drainSpeechQueue(), 580);
-        }
-        return;
-      }
-
-      const phrase = job.phrases[phraseIdx++];
-      try {
-        const utter = new SpeechSynthesisUtterance(phrase);
-        if (chosenVoice) utter.voice = chosenVoice;
-        // Keep pitch/rate close to 1.0 so neural voices stay warm and human without DSP artifacts
-        utter.rate = 0.96;
-        utter.pitch = job.gender === 'male' ? 0.97 : 1.0;
-        utter.volume = 0.9;
-        utter.onend = () => {
-          this.speechGapTimer = setTimeout(speakNextPhrase, 240);
-        };
-        utter.onerror = () => {
-          this.speechGapTimer = setTimeout(speakNextPhrase, 120);
-        };
-        window.speechSynthesis.speak(utter);
-      } catch (_) {
-        this.isSpeaking = false;
-      }
-    };
-
-    speakNextPhrase();
+    try {
+      const el = new Audio(nextSrc);
+      el.volume = 0.92;
+      this.currentAudio = el;
+      const finish = () => {
+        if (this.currentAudio === el) this.currentAudio = null;
+        setTimeout(() => this._drainSpeechQueue(), 380);
+      };
+      el.onended = finish;
+      el.onerror = finish;
+      el.play().catch(finish);
+    } catch (_) {
+      this._drainSpeechQueue();
+    }
   }
 
   stopSpeech() {
-    this.speechQueue = [];
+    this.speechQueue.length = 0;
     this.isSpeaking = false;
-    if (this.speechGapTimer) {
-      clearTimeout(this.speechGapTimer);
-      this.speechGapTimer = null;
+    if (this.currentAudio) {
+      try {
+        this.currentAudio.pause();
+        this.currentAudio.currentTime = 0;
+      } catch (_) {}
+      this.currentAudio = null;
     }
-    try {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
-    } catch (_) {}
     if (this.onSpeechStateChange) this.onSpeechStateChange(false, 0);
   }
 

@@ -1,5 +1,5 @@
 import { LANGUAGES } from './data/i18n.js';
-import { VOICE_SAMPLES } from './data/voiceSamples.js';
+import { VOICE_SAMPLES, CODEX_AUDIO } from './data/voiceSamples.js';
 import { GameState, LY_PER_WORLD_UNIT } from './engine/gameState.js';
 import { CosmicAudio } from './engine/audio.js';
 import { CODEX_ENTRIES, CODEX_SETS, MASS_MILESTONES, PHYSICS_SOURCES, TELESCOPE_IMAGES } from './data/codex.js';
@@ -248,7 +248,7 @@ function showDiscoveryToast(entry) {
   toast.classList.add('show');
   audio.playDiscovery();
   if (audio.voiceEnabled && gameEntered && state.shouldAutoNarrate(entry.id)) {
-    audio.speak(buildEntryNarration(entry), false, false);
+    audio.playNarration(CODEX_AUDIO[entry.id], false, false);
   }
   if (toastTimer) clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.classList.remove('show'), 8500);
@@ -647,7 +647,7 @@ function renderSidePanel() {
           eCard.querySelector('.codex-thumb').addEventListener('click', () => openTelescopeObservation(entry, false));
           eCard.querySelector('.inspect-btn').addEventListener('click', () => openTelescopeObservation(entry, false));
           eCard.querySelector('.listen-btn').addEventListener('click', () => {
-            audio.speak(buildEntryNarration(entry), true, true);
+            audio.playNarration(CODEX_AUDIO[entry.id], true, true);
           });
         } else {
           eCard.innerHTML = `
@@ -2223,7 +2223,7 @@ window.addEventListener('load', () => {
     stopBtn.textContent = speaking ? (queued > 0 ? `Stop (+${queued} queued)` : 'Stop Voice') : 'Stop Voice';
   };
   audio.onVoicesLoaded = populateVoiceSelect;
-  populateVoiceSelect(audio.getRankedEnglishVoices());
+  populateVoiceSelect();
 
   const hadSave = state.hasAutosave();
   const offlineReport = state.load();
@@ -2376,7 +2376,7 @@ window.addEventListener('load', () => {
   });
 
   document.getElementById('toastInspectBtn').addEventListener('click', () => { if (lastToastEntry) openTelescopeObservation(lastToastEntry, false); });
-  document.getElementById('toastSpeakBtn').addEventListener('click', () => { if (lastToastEntry) audio.speak(buildEntryNarration(lastToastEntry), true, true); });
+  document.getElementById('toastSpeakBtn').addEventListener('click', () => { if (lastToastEntry) audio.playNarration(CODEX_AUDIO[lastToastEntry.id], true, true); });
 
   document.getElementById('lofiBtn').addEventListener('click', () => {
     audio.unlock();
@@ -2430,20 +2430,13 @@ window.addEventListener('load', () => {
     audio.unlock();
     stopAuditionAudio();
     const chosenId = document.getElementById('voiceSelect')?.value || 'auto';
-    const isEnglish = currentLangCode.startsWith('en');
-    if (isEnglish) {
-      let sample = VOICE_SAMPLES.find((v) => v.id === chosenId);
-      if (!sample) {
-        const wantAccent = currentLangCode === 'en-GB' ? 'UK' : 'US';
-        const pool = VOICE_SAMPLES.filter((v) => v.accent === wantAccent && (audio.voiceMode === 'alternate' || v.gender === audio.voiceMode));
-        sample = pool[Math.floor(Math.random() * pool.length)] || VOICE_SAMPLES[0];
-      }
-      auditionAudio = new Audio(sample.file);
-      auditionAudio.play().catch(() => {});
-    } else {
-      const greeting = (LANGUAGES[currentLangCode] && LANGUAGES[currentLangCode].greeting) || LANGUAGES['en-US'].greeting;
-      audio.speak(greeting, true, true);
+    let sample = VOICE_SAMPLES.find((v) => v.id === chosenId);
+    if (!sample) {
+      const wantAccent = currentLangCode === 'en-GB' ? 'UK' : 'US';
+      const pool = VOICE_SAMPLES.filter((v) => v.accent === wantAccent && (audio.voiceMode === 'alternate' || v.gender === audio.voiceMode));
+      sample = pool[Math.floor(Math.random() * pool.length)] || VOICE_SAMPLES[0];
     }
+    audio.playNarration(sample.file, true, true);
   });
 
   const setZen = (val) => {

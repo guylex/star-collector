@@ -73,3 +73,22 @@ export const VOICE_SAMPLES = [
     "file": "assets/voices/voice_uk_umbriel.mp3"
   }
 ];
+
+export const CODEX_AUDIO = {
+  "proxima": "assets/voices/codex/codex_01_proxima.mp3",
+  "alpha_centauri": "assets/voices/codex/codex_02_alpha_centauri.mp3",
+  "betelgeuse": "assets/voices/codex/codex_03_betelgeuse.mp3",
+  "orion_nebula": "assets/voices/codex/codex_04_orion_nebula.mp3",
+  "crab_nebula": "assets/voices/codex/codex_05_crab_nebula.mp3",
+  "pillars_creation": "assets/voices/codex/codex_06_pillars_creation.mp3",
+  "sagittarius_a": "assets/voices/codex/codex_07_sagittarius_a.mp3",
+  "milky_way": "assets/voices/codex/codex_08_milky_way.mp3",
+  "andromeda": "assets/voices/codex/codex_09_andromeda.mp3",
+  "local_group": "assets/voices/codex/codex_10_local_group.mp3",
+  "m87_powehi": "assets/voices/codex/codex_11_m87_powehi.mp3",
+  "coma_cluster": "assets/voices/codex/codex_12_coma_cluster.mp3",
+  "laniakea": "assets/voices/codex/codex_13_laniakea.mp3",
+  "sloan_wall": "assets/voices/codex/codex_14_sloan_wall.mp3",
+  "cosmic_web": "assets/voices/codex/codex_15_cosmic_web.mp3",
+  "observable_universe": "assets/voices/codex/codex_16_observable_universe.mp3"
+};
