@@ -410,3 +410,15 @@ button.muted-pill { opacity: 0.6; color: var(--muted); }
   border-color: #34d399;
   color: #a7f3d0;
 }
+
+.approved-readout {
+  width: 100%;
+  box-sizing: border-box;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  border-radius: 10px;
+  padding: 8px 12px;
+  color: #a7f3d0;
+  font-size: 12.5px;
+  font-family: Inter, system-ui, sans-serif;
+}

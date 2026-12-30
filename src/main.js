@@ -1450,7 +1450,7 @@ function finishEarthIntro(skipped = false) {
     spawnStardustBurst(0, 0, '#fde68a', 32);
     shockwaves.push({ x: 0, y: 0, r: 18, maxR: 170, life: 1.0, color: '#fde68a' });
     floaters.push({ x: 0, y: -26, text: '+1.00 M☉ — Our Sun (Sol) Collected!', color: '#fde68a', life: 2.8 });
-    if (!skipped) audio.playStarChime();
+    if (!skipped) audio.playHarvest(0);
     state.save();
   }
   ship.x = 0;
@@ -2156,6 +2156,11 @@ function renderVoiceAuditionGrid() {
   const grid = document.getElementById('voiceGrid');
   const appBtn = document.getElementById('approvedFilterBtn');
   if (appBtn) appBtn.textContent = `Approved (${approvedVoices.size})`;
+  const readout = document.getElementById('approvedVoiceReadout');
+  if (readout) {
+    const names = VOICE_SAMPLES.filter((v) => approvedVoices.has(v.id)).map((v) => `${v.name} (${v.gender})`);
+    readout.value = names.length ? names.join(', ') : 'None selected yet — click Approve on your favorite voices below';
+  }
   if (!grid) return;
 
   const list = VOICE_SAMPLES.filter((v) => {
@@ -2297,6 +2302,12 @@ window.addEventListener('load', () => {
     copyApprovedBtn.addEventListener('click', () => {
       const names = VOICE_SAMPLES.filter((v) => approvedVoices.has(v.id)).map((v) => `${v.name} (${v.gender})`);
       const text = names.length ? `Approved Star Collector Voices: ${names.join(', ')}` : 'No voices approved yet.';
+      const readout = document.getElementById('approvedVoiceReadout');
+      if (readout && names.length) {
+        readout.focus();
+        readout.select();
+        try { document.execCommand('copy'); } catch (_) {}
+      }
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(text).catch(() => {});
       }
@@ -2331,7 +2342,7 @@ window.addEventListener('load', () => {
       );
     }
   });
-  document.getElementById('titleLoadBtn').addEventListener('click', () => { enterCosmosNow(); openDrawer('saves'); });
+  document.getElementById('titleLoadBtn').addEventListener('click', () => { enterCosmosNow(true); openDrawer('saves'); });
   document.getElementById('titleNewBtn').addEventListener('click', () => { state.resetAll(true); enterCosmosNow(); updateHUD(); });
 
   window.addEventListener('keydown', (e) => {
