@@ -3,71 +3,86 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Star Collector — Observable Universe Incremental</title>
+  <title>Star Collector — Drift Through the Observable Universe</title>
   <link rel="stylesheet" href="src/styles.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <header class="top-hud">
-      <div class="brand-block">
-        <div class="star-counter"><span id="starCount">0</span> Stars</div>
-        <div class="act-badge" id="actBadge">Act 1: Local Neighborhood</div>
-        <div class="pill" id="cycleBadge">Universe #1</div>
-      </div>
-      <div class="rate-pills">
-        <div class="pill" id="playStatePill">Online Passive (1.25×)</div>
-        <div class="pill" id="rateReadout">Online: 0/s | Offline: 0/s</div>
-        <button id="overchargeBtn" disabled>Overcharge: 0s</button>
-      </div>
-      <div class="hud-actions">
-        <button id="simOfflineBtn" title="Test Offline vs Online progression split">Sim Offline +15m</button>
-        <button id="warpBtn" title="Fast-forward time to playtest Acts 1–5">Speed: 1×</button>
-        <button id="muteBtn">SFX: On</button>
-        <button id="resetBtn">Reset</button>
-      </div>
-    </header>
-
+  <div class="viewport">
     <div class="progress-strip">
       <div class="progress-fill" id="progressFill"></div>
     </div>
 
-    <main class="workspace">
-      <section class="canvas-stage">
-        <canvas id="starCanvas"></canvas>
-        <div class="stage-overlay-top">
-          <div class="stage-hint" id="stageHint">
-            Drag or click stars to sweep & build Resonance (up to 2.5×). Click pulsing anomalies for 3× Cosmic Surges!
+    <canvas id="starCanvas"></canvas>
+
+    <header class="hud-top" id="hudTop">
+      <div class="hud-left">
+        <div class="counter-card">
+          <div class="star-counter"><span id="starCount">0</span> Stars</div>
+          <div class="sub-meta">
+            <span id="actBadge">Act 1: Local Neighborhood</span>
+            <span class="dot-sep">•</span>
+            <span id="cycleBadge">Universe #1</span>
+            <span class="dot-sep">•</span>
+            <span id="goalReadout">0 / 1,000</span>
           </div>
-          <div class="stage-hint" id="goalReadout">Free Act 1 Goal: 0 / 1,000 Stars</div>
         </div>
-
-        <div class="big-bang-banner" id="bigBangBanner">
-          <button class="gold" id="triggerBigBangBtn">TRIGGER THE BIG BANG (Enter Infinite Mode)</button>
+        <div class="rate-row">
+          <div class="pill" id="playStatePill">Drifting Passive (1.25×)</div>
+          <div class="pill" id="rateReadout">Online: 0/s | Offline: 0/s</div>
+          <button id="overchargeBtn" disabled>Overcharge: 0m 0s</button>
         </div>
+      </div>
 
-        <div class="discovery-toast" id="discoveryToast">
-          <div class="toast-eyebrow" id="toastEyebrow">Cosmic Discovery</div>
-          <div class="toast-title" id="toastTitle">Proxima Centauri</div>
-          <div class="toast-fact" id="toastFact"></div>
+      <div class="hud-right">
+        <div class="nav-cluster">
+          <button id="openUpgradesBtn">Upgrades</button>
+          <button id="openPrestigeBtn">Prestige</button>
+          <button id="openCodexBtn">Codex (<span id="codexCount">0</span>/14)</button>
+          <button id="zenBtn" title="Hide UI to simply drift and listen">Zen</button>
         </div>
-      </section>
+        <div class="nav-cluster">
+          <button id="simOfflineBtn" title="Simulate 15 min offline at 1.0× baseline">Sim Offline +15m</button>
+          <button id="warpBtn" title="Fast-forward time to playtest Acts 1–5">Speed: 1×</button>
+          <button id="muteBtn">Audio: On</button>
+          <button id="resetBtn">Reset</button>
+        </div>
+      </div>
+    </header>
 
-      <aside class="side-panel">
-        <div class="tabs">
-          <button class="tab-btn active" data-tab="upgrades">Upgrades</button>
+    <button class="zen-restore" id="zenRestoreBtn">Show HUD</button>
+
+    <div class="bottom-hint" id="bottomHint">
+      Glide with WASD / Arrows or hold click/touch to drift through space • Follow golden compass rays to Cosmic Anomalies
+    </div>
+
+    <div class="big-bang-banner" id="bigBangBanner">
+      <button class="gold" id="triggerBigBangBtn">TRIGGER THE BIG BANG (Enter Infinite Mode)</button>
+    </div>
+
+    <div class="discovery-toast" id="discoveryToast">
+      <div class="toast-eyebrow" id="toastEyebrow">Cosmic Discovery</div>
+      <div class="toast-title" id="toastTitle">Proxima Centauri</div>
+      <div class="toast-fact" id="toastFact"></div>
+    </div>
+
+    <aside class="drawer" id="sideDrawer">
+      <div class="drawer-header">
+        <div class="drawer-tabs">
+          <button class="tab-btn active-tab-pill" data-tab="upgrades">Upgrades</button>
           <button class="tab-btn" data-tab="prestige">Prestige</button>
-          <button class="tab-btn" data-tab="codex">Codex (<span id="codexCount">0</span>/14)</button>
+          <button class="tab-btn" data-tab="codex">Codex</button>
         </div>
-        <div class="tab-body" id="tabBody"></div>
-      </aside>
-    </main>
-  </div>
+        <button id="closeDrawerBtn" title="Close drawer">✕</button>
+      </div>
+      <div class="drawer-body" id="tabBody"></div>
+    </aside>
 
-  <div class="modal-backdrop" id="modalBackdrop">
-    <div class="modal-box">
-      <h2 id="modalTitle">Notice</h2>
-      <p id="modalBody"></p>
-      <div class="modal-actions" id="modalActions"></div>
+    <div class="modal-backdrop" id="modalBackdrop">
+      <div class="modal-box">
+        <h2 id="modalTitle">Notice</h2>
+        <p id="modalBody"></p>
+        <div class="modal-actions" id="modalActions"></div>
+      </div>
     </div>
   </div>
 

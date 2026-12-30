@@ -1,5 +1,4 @@
 // Lightweight mantissa-exponent BigNumber supporting 0 to 1e10000+
-// Avoids 64-bit float precision loss past 2^53 (~9e15) on the path to 1e24+ stars.
 
 export class BigNum {
   constructor(m = 0, e = 0) {
@@ -54,9 +53,7 @@ export class BigNum {
     return this;
   }
 
-  clone() {
-    return new BigNum(this.m, this.e);
-  }
+  clone() { return new BigNum(this.m, this.e); }
 
   toNumber() {
     if (this.m === 0) return 0;
@@ -91,9 +88,7 @@ export class BigNum {
     const diff = this.e - b.e;
     if (diff > 15) return this.clone();
     if (diff < -15) return b;
-    if (diff >= 0) {
-      return new BigNum(this.m + b.m * Math.pow(10, -diff), this.e);
-    }
+    if (diff >= 0) return new BigNum(this.m + b.m * Math.pow(10, -diff), this.e);
     return new BigNum(b.m + this.m * Math.pow(10, diff), b.e);
   }
 
@@ -110,8 +105,7 @@ export class BigNum {
 
   div(other) {
     const b = BigNum.from(other);
-    if (b.m === 0) return new BigNum(0, 0);
-    if (this.m === 0) return new BigNum(0, 0);
+    if (b.m === 0 || this.m === 0) return new BigNum(0, 0);
     return new BigNum(this.m / b.m, this.e - b.e);
   }
 

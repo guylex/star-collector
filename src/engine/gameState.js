@@ -14,7 +14,6 @@ export class GameState {
     this.lifetimeStars = new BigNum(0, 0);
     this.runStars = new BigNum(0, 0);
 
-    // Prestige & Infinite Mode
     this.darkMatter = new BigNum(0, 0);
     this.spacetime = new BigNum(0, 0);
     this.primordialConstants = 0;
@@ -22,23 +21,19 @@ export class GameState {
     this.ruleIndex = 0;
     this.primordialLevels = {};
 
-    // Free 25-min section gate (Act 1 -> Act 2)
     this.fullUniverseUnlocked = false;
     this.freeCapReachedNotified = false;
 
-    // Upgrades & Codex
     this.upgradeLevels = {};
     this.discoveredIds = [];
 
-    // Active vs Offline split
-    this.resonance = 1.0;        // 1.0 -> 2.5 when actively sweeping/clicking
+    this.resonance = 1.0;
     this.lastActiveTime = Date.now();
-    this.surgeTimer = 0;         // 3x burst from transient cosmic events
-    this.overchargeBank = 0;     // seconds banked from offline play (max 1800s)
+    this.surgeTimer = 0;
+    this.overchargeBank = 0;
     this.overchargeActive = false;
 
-    // Playtest / Dev helpers
-    this.timeWarp = 1;           // 1x, 10x, 100x for testing full 5 acts
+    this.timeWarp = 1;
     this.lastSaveTimestamp = Date.now();
     this.sessionSeconds = 0;
 
@@ -48,7 +43,6 @@ export class GameState {
   }
 
   getUniverseTarget() {
-    // Cycle 1 = 1e24 (observable universe). Infinite mode scales by 1e3 per Big Bang.
     const exp = 24 + (this.universeCycle - 1) * 3;
     return new BigNum(1, exp);
   }
@@ -63,9 +57,7 @@ export class GameState {
     return ACTS[4];
   }
 
-  getUpgradeLevel(id) {
-    return this.upgradeLevels[id] || 0;
-  }
+  getUpgradeLevel(id) { return this.upgradeLevels[id] || 0; }
 
   getUpgradeCost(upg) {
     const lvl = this.getUpgradeLevel(upg.id);
@@ -81,23 +73,13 @@ export class GameState {
 
   getGlobalMultiplier() {
     let mult = new BigNum(1, 0);
-    // Dark Matter (+50% per DM)
-    if (this.darkMatter.gt(0)) {
-      mult = mult.mul(this.darkMatter.mul(0.5).add(1));
-    }
-    // Spacetime Curvature (×3 per point compounded softly)
-    if (this.spacetime.gt(0)) {
-      mult = mult.mul(this.spacetime.mul(4).add(1));
-    }
-    // Cosmological rule in Infinite Mode
+    if (this.darkMatter.gt(0)) mult = mult.mul(this.darkMatter.mul(0.5).add(1));
+    if (this.spacetime.gt(0)) mult = mult.mul(this.spacetime.mul(4).add(1));
     const rule = COSMOLOGICAL_RULES[this.ruleIndex] || COSMOLOGICAL_RULES[0];
     mult = mult.mul(rule.mult);
-    // Primordial Star Density
     const densityLvl = this.primordialLevels.star_density || 0;
     if (densityLvl > 0) mult = mult.mul(Math.pow(4, densityLvl));
-    // Codex cosmic set bonus
     mult = mult.mul(this.getCodexSetBonus('cosmic'));
-    // Act 4 cosmic expansion drag (mitigated by Warp Conduits & Dark Energy Siphons)
     if (this.getCurrentAct().id === 4) {
       const warpLvl = this.getUpgradeLevel('warp_conduit') + this.getUpgradeLevel('dark_siphon');
       const drag = Math.min(1.0, 0.55 + warpLvl * 0.04);
@@ -111,9 +93,7 @@ export class GameState {
     for (const upg of UPGRADES) {
       if (upg.kind !== 'auto') continue;
       const lvl = this.getUpgradeLevel(upg.id);
-      if (lvl > 0) {
-        total = total.add(BigNum.from(upg.basePower).mul(lvl));
-      }
+      if (lvl > 0) total = total.add(BigNum.from(upg.basePower).mul(lvl));
     }
     total = total.mul(this.getGlobalMultiplier());
     total = total.mul(this.getCodexSetBonus('milkyway'));
@@ -125,7 +105,6 @@ export class GameState {
     const ampLvl = this.getUpgradeLevel('resonance_amp');
     const lightLvl = this.primordialLevels.light_speed || 0;
     let base = new BigNum(1 + lensLvl * 1.5, 0);
-    // Scale active sweep meaningfully with auto output so active play ALWAYS matters
     const autoBonus = this.getBaseAutoRate().mul(0.28);
     base = base.add(autoBonus);
     base = base.mul(1 + ampLvl * 0.3);
@@ -138,21 +117,19 @@ export class GameState {
   }
 
   getPlayStateInfo() {
-    const isInteractive = (Date.now() - this.lastActiveTime) < 4000;
+    const isInteractive = (Date.now() - this.lastActiveTime) < 4500;
     const baseAuto = this.getBaseAutoRate();
-    let mult = 1.25; // Online Passive
-    let label = 'Online Passive (1.25×)';
+    let mult = 1.25;
+    let label = 'Drifting Passive (1.25×)';
     if (isInteractive) {
       mult = 1.25 * this.resonance;
-      label = `Interactive Online (${mult.toFixed(2)}×)`;
+      label = `Gliding Active (${mult.toFixed(2)}×)`;
     }
     if (this.surgeTimer > 0) {
       mult *= 3.0;
       label = `Cosmic Surge (${mult.toFixed(1)}×)`;
     }
-    if (this.overchargeActive && this.overchargeBank > 0) {
-      mult *= 2.0;
-    }
+    if (this.overchargeActive && this.overchargeBank > 0) mult *= 2.0;
     return {
       isInteractive,
       label,
@@ -168,13 +145,10 @@ export class GameState {
     this.stars = this.stars.add(amt);
     this.lifetimeStars = this.lifetimeStars.add(amt);
     this.runStars = this.runStars.add(amt);
-
-    // Cap at 1,000 stars during Free Act 1 until unlocked
     if (!this.fullUniverseUnlocked && this.lifetimeStars.gte(1000)) {
       this.stars = BigNum.from(1000);
       this.lifetimeStars = BigNum.from(1000);
     }
-
     return this.checkDiscoveries();
   }
 
@@ -190,7 +164,7 @@ export class GameState {
     return newlyFound;
   }
 
-  registerActiveInput(boost = 0.08) {
+  registerActiveInput(boost = 0.06) {
     this.lastActiveTime = Date.now();
     this.resonance = Math.min(2.5, this.resonance + boost);
   }
@@ -208,7 +182,6 @@ export class GameState {
     return true;
   }
 
-  // Prestige 1: Supernova Collapse -> Dark Matter
   getPendingDarkMatter() {
     if (!this.fullUniverseUnlocked || this.runStars.lt(1e4)) return new BigNum(0, 0);
     const dampLvl = this.primordialLevels.dark_dampener || 0;
@@ -222,14 +195,12 @@ export class GameState {
     this.darkMatter = this.darkMatter.add(gain);
     this.stars = new BigNum(0, 0);
     this.runStars = new BigNum(0, 0);
-    // Keep Act 1-2 automated progress reset, keep discoveries & prestige
     for (const u of UPGRADES) {
       if (u.act <= 2) this.upgradeLevels[u.id] = 0;
     }
     return true;
   }
 
-  // Prestige 2: Singularity -> Spacetime Curvature
   getPendingSpacetime() {
     if (!this.fullUniverseUnlocked || this.runStars.lt(1e11)) return new BigNum(0, 0);
     const dampLvl = this.primordialLevels.dark_dampener || 0;
@@ -248,7 +219,6 @@ export class GameState {
     return true;
   }
 
-  // Endgame: The Big Bang -> Infinite Mode
   canTriggerBigBang() {
     return this.fullUniverseUnlocked && this.lifetimeStars.gte(this.getUniverseTarget());
   }
@@ -281,7 +251,7 @@ export class GameState {
   applyOfflineSeconds(seconds) {
     const capped = Math.min(seconds, 86400);
     if (capped <= 0) return { gained: new BigNum(0, 0), overchargeAdded: 0, seconds: 0 };
-    const offlineRate = this.getBaseAutoRate(); // 1.0x baseline
+    const offlineRate = this.getBaseAutoRate();
     const gained = offlineRate.mul(capped);
     this.addStars(gained);
     const overchargeAdded = Math.min(1800 - this.overchargeBank, capped * 0.25);
@@ -292,21 +262,14 @@ export class GameState {
   tick(dt) {
     const scaledDt = dt * this.timeWarp;
     this.sessionSeconds += dt;
-
-    // Decay resonance slowly when idle
-    if (Date.now() - this.lastActiveTime > 2500) {
-      this.resonance = Math.max(1.0, this.resonance - dt * 0.14);
+    if (Date.now() - this.lastActiveTime > 3000) {
+      this.resonance = Math.max(1.0, this.resonance - dt * 0.1);
     }
-
-    if (this.surgeTimer > 0) {
-      this.surgeTimer = Math.max(0, this.surgeTimer - dt);
-    }
-
+    if (this.surgeTimer > 0) this.surgeTimer = Math.max(0, this.surgeTimer - dt);
     if (this.overchargeActive) {
       this.overchargeBank = Math.max(0, this.overchargeBank - dt);
       if (this.overchargeBank <= 0) this.overchargeActive = false;
     }
-
     const info = this.getPlayStateInfo();
     const earned = info.onlineRate.mul(scaledDt);
     return this.addStars(earned);
@@ -330,9 +293,7 @@ export class GameState {
       overchargeBank: this.overchargeBank,
       lastSaveTimestamp: this.lastSaveTimestamp
     };
-    try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
-    } catch (_) {}
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(payload)); } catch (_) {}
   }
 
   load() {
