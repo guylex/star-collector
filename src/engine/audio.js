@@ -1,16 +1,17 @@
-// Generative ambient soundscape (C418 / Minecraft-inspired sparse warm felt-piano & pads)
-// Every star harvest plays a harmonic note locked to the F-Lydian / D-minor pentatonic scale.
+// Lo-Fi Minecraft-inspired generative ambient soundscape + independent star-chime toggle + Voice narration
 
 export class CosmicAudio {
   constructor() {
     this.ctx = null;
-    this.master = null;
+    this.musicBus = null;
+    this.sfxBus = null;
     this.delay = null;
-    this.muted = false;
+    this.musicEnabled = true;
+    this.collectSfxEnabled = true;
+    this.voiceEnabled = true;
     this.ambientStarted = false;
-    this.ambientTimer = null;
-    // Warm dreamy D-major / B-minor / F# pentatonic frequencies (Hz)
-    this.scale = [293.66, 329.63, 369.99, 440.0, 493.88, 587.33, 659.25, 739.99, 880.0];
+    this.scale = [293.66, 329.63, 369.99, 440.0, 493.88, 587.33, 659.25, 739.99];
+    // Warm C418-inspired slow lo-fi voicings
     this.padChords = [
       [146.83, 220.0, 293.66, 369.99],  // Dmaj7
       [123.47, 185.0, 246.94, 329.63],  // Bm9
@@ -25,23 +26,29 @@ export class CosmicAudio {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (AudioCtx) {
         this.ctx = new AudioCtx();
-        this.master = this.ctx.createGain();
-        this.master.gain.value = this.muted ? 0 : 0.7;
+        this.musicBus = this.ctx.createGain();
+        this.musicBus.gain.value = this.musicEnabled ? 0.72 : 0;
+        this.sfxBus = this.ctx.createGain();
+        this.sfxBus.gain.value = this.collectSfxEnabled ? 0.65 : 0;
 
-        // Soft stereo-feel echo tail for spaciousness
-        this.delay = this.ctx.createDelay(1.2);
-        this.delay.delayTime.value = 0.42;
+        // Warm lo-fi tape low-pass & dreamy echo tail
+        this.delay = this.ctx.createDelay(1.4);
+        this.delay.delayTime.value = 0.48;
         const fb = this.ctx.createGain();
-        fb.gain.value = 0.34;
-        const filter = this.ctx.createBiquadFilter();
-        filter.type = 'lowpass';
-        filter.frequency.value = 1400;
+        fb.gain.value = 0.36;
+        const lofiFilter = this.ctx.createBiquadFilter();
+        lofiFilter.type = 'lowpass';
+        lofiFilter.frequency.value = 1050;
 
-        this.delay.connect(filter);
-        filter.connect(fb);
+        this.delay.connect(lofiFilter);
+        lofiFilter.connect(fb);
         fb.connect(this.delay);
-        filter.connect(this.master);
-        this.master.connect(this.ctx.destination);
+        lofiFilter.connect(this.musicBus);
+
+        this.musicBus.connect(this.ctx.destination);
+        this.sfxBus.connect(this.ctx.destination);
+
+        this.startLofiWarmthFloor();
       }
     }
     if (this.ctx && this.ctx.state === 'suspended') {
@@ -53,58 +60,129 @@ export class CosmicAudio {
     }
   }
 
-  toggleMute() {
-    this.muted = !this.muted;
-    if (this.master && this.ctx) {
-      this.master.gain.setTargetAtTime(this.muted ? 0 : 0.7, this.ctx.currentTime, 0.15);
+  startLofiWarmthFloor() {
+    if (!this.ctx || !this.musicBus) return;
+    // Ultra-gentle brownian-filtered tape hiss / cosmic room tone
+    const bufferSize = this.ctx.sampleRate * 3;
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    let lastOut = 0;
+    for (let i = 0; i < bufferSize; i++) {
+      const white = Math.random() * 2 - 1;
+      data[i] = (lastOut + 0.02 * white) / 1.02;
+      lastOut = data[i];
+      data[i] *= 0.6;
     }
-    return this.muted;
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buffer;
+    noise.loop = true;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 420;
+    const g = this.ctx.createGain();
+    g.gain.value = 0.014;
+    noise.connect(lp);
+    lp.connect(g);
+    g.connect(this.musicBus);
+    noise.start();
+  }
+
+  toggleMusic() {
+    this.musicEnabled = !this.musicEnabled;
+    if (this.musicBus && this.ctx) {
+      this.musicBus.gain.setTargetAtTime(this.musicEnabled ? 0.72 : 0, this.ctx.currentTime, 0.2);
+    }
+    return this.musicEnabled;
+  }
+
+  toggleCollectSfx() {
+    this.collectSfxEnabled = !this.collectSfxEnabled;
+    if (this.sfxBus && this.ctx) {
+      this.sfxBus.gain.setTargetAtTime(this.collectSfxEnabled ? 0.65 : 0, this.ctx.currentTime, 0.08);
+    }
+    return this.collectSfxEnabled;
+  }
+
+  toggleVoice() {
+    this.voiceEnabled = !this.voiceEnabled;
+    if (!this.voiceEnabled) this.stopSpeech();
+    return this.voiceEnabled;
+  }
+
+  speak(text, force = false) {
+    if ((!this.voiceEnabled && !force) || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.rate = 0.92;
+      utter.pitch = 0.96;
+      utter.volume = 0.85;
+      const voices = window.speechSynthesis.getVoices();
+      const preferred = voices.find((v) => /en[-_](US|GB)/i.test(v.lang) && /(Natural|Samantha|Daniel|Google|Aria)/i.test(v.name))
+        || voices.find((v) => /^en/i.test(v.lang));
+      if (preferred) utter.voice = preferred;
+      window.speechSynthesis.speak(utter);
+    } catch (_) {}
+  }
+
+  stopSpeech() {
+    try {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    } catch (_) {}
   }
 
   scheduleAmbientLoop() {
     const playStep = () => {
-      if (!this.muted && this.ctx && this.ctx.state === 'running') {
-        if (Math.random() < 0.65) {
-          this.playWarmPad(this.padChords[this.chordIndex]);
-          this.chordIndex = (this.chordIndex + 1) % this.padChords.length;
+      if (this.musicEnabled && this.ctx && this.ctx.state === 'running') {
+        // Warm slow pad chord
+        this.playWarmPad(this.padChords[this.chordIndex]);
+        this.chordIndex = (this.chordIndex + 1) % this.padChords.length;
+
+        // 1-2 sparse lo-fi felt-piano melody notes drifting in
+        const notesToPlay = Math.random() < 0.55 ? 2 : 1;
+        for (let i = 0; i < notesToPlay; i++) {
+          setTimeout(() => {
+            if (this.musicEnabled && this.ctx && this.ctx.state === 'running') {
+              const note = this.scale[Math.floor(Math.random() * 6)];
+              this.playFeltNote(note, 0.052, 3.2, this.musicBus);
+            }
+          }, 1100 + i * 2100 + Math.random() * 1100);
         }
-        // Sparse melancholic piano note 1-2s later
-        setTimeout(() => {
-          if (!this.muted && this.ctx && this.ctx.state === 'running') {
-            const note = this.scale[Math.floor(Math.random() * 6)];
-            this.playFeltNote(note, 0.055, 2.8);
-          }
-        }, 1200 + Math.random() * 1800);
       }
-      this.ambientTimer = setTimeout(playStep, 5200 + Math.random() * 3800);
+      setTimeout(playStep, 5800 + Math.random() * 3400);
     };
     playStep();
   }
 
   playWarmPad(freqs) {
-    if (!this.ctx || !this.master) return;
+    if (!this.ctx || !this.musicBus) return;
     const now = this.ctx.currentTime;
-    freqs.forEach((f) => {
+    freqs.forEach((f, idx) => {
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       const lpf = this.ctx.createBiquadFilter();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(f, now);
+      // Slight lo-fi analog detune warmth
+      osc.frequency.setValueAtTime(f + (idx % 2 === 0 ? 0.35 : -0.35), now);
       lpf.type = 'lowpass';
-      lpf.frequency.value = 650;
+      lpf.frequency.value = 540;
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(0.022, now + 2.2);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 6.5);
+      gain.gain.linearRampToValueAtTime(0.024, now + 2.4);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 7.2);
       osc.connect(lpf);
       lpf.connect(gain);
-      gain.connect(this.master);
+      gain.connect(this.musicBus);
       osc.start(now);
-      osc.stop(now + 6.8);
+      osc.stop(now + 7.5);
     });
   }
 
-  playFeltNote(freq, volume = 0.06, dur = 1.6) {
-    if (this.muted || !this.ctx || !this.master) return;
+  playFeltNote(freq, volume = 0.05, dur = 1.6, targetBus = null) {
+    if (!this.ctx) return;
+    const bus = targetBus || this.sfxBus;
+    if (!bus) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const osc2 = this.ctx.createOscillator();
@@ -117,18 +195,18 @@ export class CosmicAudio {
     osc2.frequency.setValueAtTime(freq * 2, now);
 
     lpf.type = 'lowpass';
-    lpf.frequency.setValueAtTime(1600, now);
-    lpf.frequency.exponentialRampToValueAtTime(420, now + dur);
+    lpf.frequency.setValueAtTime(1150, now);
+    lpf.frequency.exponentialRampToValueAtTime(340, now + dur);
 
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(volume, now + 0.025);
+    gain.gain.linearRampToValueAtTime(volume, now + 0.03);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
 
     osc.connect(lpf);
     osc2.connect(lpf);
     lpf.connect(gain);
-    gain.connect(this.master);
-    if (this.delay) gain.connect(this.delay);
+    gain.connect(bus);
+    if (this.delay && bus === this.musicBus) gain.connect(this.delay);
 
     osc.start(now);
     osc2.start(now);
@@ -137,39 +215,41 @@ export class CosmicAudio {
   }
 
   playHarvest(step = 0) {
+    if (!this.collectSfxEnabled || !this.ctx) return;
     const idx = Math.floor(step + Math.random() * 2) % this.scale.length;
-    this.playFeltNote(this.scale[idx], 0.05, 1.15);
+    this.playFeltNote(this.scale[idx], 0.042, 0.95, this.sfxBus);
   }
 
   playUpgrade() {
-    if (this.muted || !this.ctx) return;
+    if (!this.collectSfxEnabled || !this.ctx) return;
     [369.99, 440.0, 587.33].forEach((f, i) => {
-      setTimeout(() => this.playFeltNote(f, 0.055, 1.4), i * 95);
+      setTimeout(() => this.playFeltNote(f, 0.045, 1.1, this.sfxBus), i * 90);
     });
   }
 
   playDiscovery() {
-    if (this.muted || !this.ctx) return;
-    [440.0, 587.33, 739.99, 880.0].forEach((f, i) => {
-      setTimeout(() => this.playFeltNote(f, 0.06, 2.2), i * 130);
+    if (!this.musicEnabled && !this.collectSfxEnabled) return;
+    const bus = this.musicEnabled ? this.musicBus : this.sfxBus;
+    [440.0, 587.33, 739.99].forEach((f, i) => {
+      setTimeout(() => this.playFeltNote(f, 0.05, 2.0, bus), i * 140);
     });
   }
 
   playBigBang() {
-    if (this.muted || !this.ctx || !this.master) return;
+    if (!this.ctx || !this.musicBus) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(73.42, now);
-    osc.frequency.exponentialRampToValueAtTime(587.33, now + 1.8);
+    osc.frequency.exponentialRampToValueAtTime(587.33, now + 1.9);
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.14, now + 0.4);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.4);
+    gain.gain.linearRampToValueAtTime(0.14, now + 0.45);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.6);
     osc.connect(gain);
-    gain.connect(this.master);
+    gain.connect(this.musicBus);
     if (this.delay) gain.connect(this.delay);
     osc.start(now);
-    osc.stop(now + 2.5);
+    osc.stop(now + 2.7);
   }
 }

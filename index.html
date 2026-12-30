@@ -14,15 +14,30 @@
 
     <canvas id="starCanvas"></canvas>
 
+    <!-- Cinematic Entry Screen -->
+    <div class="title-curtain" id="titleCurtain">
+      <div class="title-eyebrow">Observable Universe Incremental</div>
+      <h1 class="title-main">Star Collector</h1>
+      <p class="title-sub">
+        Drift quietly through deep-space nebulae, listen to a generative lo-fi cosmos, inspect telescope views of real stars and galaxies, and gather all 10<sup>24</sup> stars to ignite the Big Bang.
+      </p>
+      <div class="title-actions">
+        <button class="gold" id="enterCosmosBtn">Enter the Cosmos</button>
+        <button id="titleLoadBtn">Named Saves</button>
+        <button id="titleNewBtn" style="display:none;">New Universe</button>
+      </div>
+      <div class="title-footer-note">Headphones recommended • Lo-Fi soundtrack & voice narration toggleable anytime</div>
+    </div>
+
     <header class="hud-top" id="hudTop">
       <div class="hud-left">
         <div class="counter-card">
           <div class="star-counter"><span id="starCount">0</span> Stars</div>
           <div class="sub-meta">
             <span id="actBadge">Act 1: Local Neighborhood</span>
-            <span class="dot-sep">•</span>
+            <span>•</span>
             <span id="cycleBadge">Universe #1</span>
-            <span class="dot-sep">•</span>
+            <span>•</span>
             <span id="goalReadout">0 / 1,000</span>
           </div>
         </div>
@@ -38,13 +53,15 @@
           <button id="openUpgradesBtn">Upgrades</button>
           <button id="openPrestigeBtn">Prestige</button>
           <button id="openCodexBtn">Codex (<span id="codexCount">0</span>/14)</button>
+          <button id="openSavesBtn">Saves</button>
           <button id="zenBtn" title="Hide UI to simply drift and listen">Zen</button>
         </div>
         <div class="nav-cluster">
+          <button id="lofiBtn" title="Toggle Minecraft-inspired lo-fi soundtrack">Lo-Fi: On</button>
+          <button id="chimesBtn" title="Toggle star collection chime sound">Chimes: On</button>
+          <button id="voiceBtn" title="Toggle voice narration for star & galaxy facts">Voice: On</button>
           <button id="simOfflineBtn" title="Simulate 15 min offline at 1.0× baseline">Sim Offline +15m</button>
           <button id="warpBtn" title="Fast-forward time to playtest Acts 1–5">Speed: 1×</button>
-          <button id="muteBtn">Audio: On</button>
-          <button id="resetBtn">Reset</button>
         </div>
       </div>
     </header>
@@ -52,7 +69,7 @@
     <button class="zen-restore" id="zenRestoreBtn">Show HUD</button>
 
     <div class="bottom-hint" id="bottomHint">
-      Glide with WASD / Arrows or hold click/touch to drift through space • Follow golden compass rays to Cosmic Anomalies
+      Glide with WASD / Arrows or hold click/touch • Approach glowing Telescope Landmarks to view high-res photos & hear facts
     </div>
 
     <div class="big-bang-banner" id="bigBangBanner">
@@ -63,6 +80,10 @@
       <div class="toast-eyebrow" id="toastEyebrow">Cosmic Discovery</div>
       <div class="toast-title" id="toastTitle">Proxima Centauri</div>
       <div class="toast-fact" id="toastFact"></div>
+      <div class="toast-actions">
+        <button id="toastInspectBtn">View Telescope Photo</button>
+        <button id="toastSpeakBtn">Listen</button>
+      </div>
     </div>
 
     <aside class="drawer" id="sideDrawer">
@@ -71,6 +92,7 @@
           <button class="tab-btn active-tab-pill" data-tab="upgrades">Upgrades</button>
           <button class="tab-btn" data-tab="prestige">Prestige</button>
           <button class="tab-btn" data-tab="codex">Codex</button>
+          <button class="tab-btn" data-tab="saves">Saves</button>
         </div>
         <button id="closeDrawerBtn" title="Close drawer">✕</button>
       </div>
@@ -80,10 +102,13 @@
     <div class="modal-backdrop" id="modalBackdrop">
       <div class="modal-box">
         <h2 id="modalTitle">Notice</h2>
+        <img id="modalPhoto" class="modal-photo" alt="Telescope observation" style="display:none;" />
         <p id="modalBody"></p>
         <div class="modal-actions" id="modalActions"></div>
       </div>
     </div>
+
+    <input type="file" id="importFileInput" accept=".json,application/json" style="display:none;" />
   </div>
 
   <script type="module" src="src/main.js"></script>

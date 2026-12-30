@@ -1,13 +1,13 @@
 {
   "name": "star-collector-incremental",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
-  "description": "Soothing cinematic incremental space game: drift across space to collect all 10^24 stars and trigger the Big Bang.",
+  "description": "Cinematic lo-fi incremental space game with JWST-style visuals, voice narration, telescope gallery, and named saves.",
   "type": "module",
   "scripts": {
     "dev": "python3 -m http.server 8080",
     "start": "npx serve ."
   },
-  "keywords": ["incremental", "idle", "ambient", "space", "steam", "mobile", "html5-canvas"],
+  "keywords": ["incremental", "idle", "lofi", "space", "jwst", "steam", "mobile"],
   "license": "MIT"
 }

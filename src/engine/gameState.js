@@ -2,7 +2,8 @@ import { BigNum } from './bignum.js';
 import { CODEX_ENTRIES, CODEX_SETS } from '../data/codex.js';
 import { ACTS, UPGRADES, COSMOLOGICAL_RULES, PRIMORDIAL_UPGRADES } from '../data/upgrades.js';
 
-const SAVE_KEY = 'star_collector_save_v1';
+const AUTOSAVE_KEY = 'star_collector_save_v1';
+const NAMED_SAVES_KEY = 'star_collector_named_saves_v1';
 
 export class GameState {
   constructor() {
@@ -10,6 +11,7 @@ export class GameState {
   }
 
   resetAll(clearStorage = true) {
+    this.saveName = 'Autosave Journey';
     this.stars = new BigNum(0, 0);
     this.lifetimeStars = new BigNum(0, 0);
     this.runStars = new BigNum(0, 0);
@@ -38,7 +40,7 @@ export class GameState {
     this.sessionSeconds = 0;
 
     if (clearStorage) {
-      try { localStorage.removeItem(SAVE_KEY); } catch (_) {}
+      try { localStorage.removeItem(AUTOSAVE_KEY); } catch (_) {}
     }
   }
 
@@ -275,9 +277,10 @@ export class GameState {
     return this.addStars(earned);
   }
 
-  save() {
+  serialize(customName = null) {
     this.lastSaveTimestamp = Date.now();
-    const payload = {
+    return {
+      saveName: customName || this.saveName || 'Autosave Journey',
       stars: this.stars,
       lifetimeStars: this.lifetimeStars,
       runStars: this.runStars,
@@ -293,32 +296,76 @@ export class GameState {
       overchargeBank: this.overchargeBank,
       lastSaveTimestamp: this.lastSaveTimestamp
     };
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(payload)); } catch (_) {}
+  }
+
+  hydrate(data) {
+    if (!data || typeof data !== 'object') return null;
+    this.saveName = data.saveName || 'Loaded Journey';
+    this.stars = BigNum.from(data.stars);
+    this.lifetimeStars = BigNum.from(data.lifetimeStars);
+    this.runStars = BigNum.from(data.runStars);
+    this.darkMatter = BigNum.from(data.darkMatter);
+    this.spacetime = BigNum.from(data.spacetime);
+    this.primordialConstants = data.primordialConstants || 0;
+    this.universeCycle = data.universeCycle || 1;
+    this.ruleIndex = data.ruleIndex || 0;
+    this.primordialLevels = data.primordialLevels || {};
+    this.fullUniverseUnlocked = Boolean(data.fullUniverseUnlocked);
+    this.upgradeLevels = data.upgradeLevels || {};
+    this.discoveredIds = Array.isArray(data.discoveredIds) ? data.discoveredIds : [];
+    this.overchargeBank = data.overchargeBank || 0;
+    const elapsedSec = Math.max(0, (Date.now() - (data.lastSaveTimestamp || Date.now())) / 1000);
+    if (elapsedSec > 10 && this.getBaseAutoRate().gt(0)) {
+      return this.applyOfflineSeconds(elapsedSec);
+    }
+    return null;
+  }
+
+  save() {
+    try { localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(this.serialize())); } catch (_) {}
+  }
+
+  hasAutosave() {
+    try { return Boolean(localStorage.getItem(AUTOSAVE_KEY)); } catch (_) { return false; }
   }
 
   load() {
     try {
-      const raw = localStorage.getItem(SAVE_KEY);
+      const raw = localStorage.getItem(AUTOSAVE_KEY);
       if (!raw) return null;
-      const data = JSON.parse(raw);
-      this.stars = BigNum.from(data.stars);
-      this.lifetimeStars = BigNum.from(data.lifetimeStars);
-      this.runStars = BigNum.from(data.runStars);
-      this.darkMatter = BigNum.from(data.darkMatter);
-      this.spacetime = BigNum.from(data.spacetime);
-      this.primordialConstants = data.primordialConstants || 0;
-      this.universeCycle = data.universeCycle || 1;
-      this.ruleIndex = data.ruleIndex || 0;
-      this.primordialLevels = data.primordialLevels || {};
-      this.fullUniverseUnlocked = Boolean(data.fullUniverseUnlocked);
-      this.upgradeLevels = data.upgradeLevels || {};
-      this.discoveredIds = Array.isArray(data.discoveredIds) ? data.discoveredIds : [];
-      this.overchargeBank = data.overchargeBank || 0;
-      const elapsedSec = Math.max(0, (Date.now() - (data.lastSaveTimestamp || Date.now())) / 1000);
-      if (elapsedSec > 10 && this.getBaseAutoRate().gt(0)) {
-        return this.applyOfflineSeconds(elapsedSec);
-      }
-    } catch (_) {}
-    return null;
+      return this.hydrate(JSON.parse(raw));
+    } catch (_) { return null; }
+  }
+
+  listNamedSaves() {
+    try {
+      const raw = localStorage.getItem(NAMED_SAVES_KEY);
+      const list = raw ? JSON.parse(raw) : [];
+      return Array.isArray(list) ? list : [];
+    } catch (_) { return []; }
+  }
+
+  saveNamedSlot(name) {
+    const clean = (name || '').trim() || `Universe ${this.universeCycle} Save`;
+    this.saveName = clean;
+    const list = this.listNamedSaves().filter((s) => s.saveName.toLowerCase() !== clean.toLowerCase());
+    const entry = this.serialize(clean);
+    list.unshift(entry);
+    try { localStorage.setItem(NAMED_SAVES_KEY, JSON.stringify(list.slice(0, 12))); } catch (_) {}
+    this.save();
+    return entry;
+  }
+
+  loadNamedSlot(name) {
+    const found = this.listNamedSaves().find((s) => s.saveName === name);
+    if (!found) return null;
+    const report = this.hydrate(found);
+    this.save();
+    return { found, report };
+  }
+
+  deleteNamedSlot(name) {
+    const list = this.listNamedSaves().filter((s) => s.saveName !== name);
+    try { localStorage.setItem(NAMED_SAVES_KEY, JSON.stringify(list)); } catch (_) {}
   }
 }

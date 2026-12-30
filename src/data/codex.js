@@ -1,4 +1,11 @@
-// Grounded astronomy discoveries unlocked as players collect stars across the 5 Acts
+// Grounded NASA / astronomy discoveries paired with high-resolution telescope plates
+
+export const TELESCOPE_IMAGES = {
+  backdrop: 'assets/jwst_backdrop.jpg',
+  pillars: 'assets/pillars_nebula.jpg',
+  andromeda: 'assets/andromeda_m31.jpg',
+  crab: 'assets/crab_nebula.jpg'
+};
 
 export const CODEX_SETS = [
   { id: 'local', name: 'Local Neighborhood', bonusText: '+25% Active Harvest Power', mult: 1.25 },
@@ -16,6 +23,7 @@ export const CODEX_ENTRIES = [
     name: 'Proxima Centauri',
     category: 'Red Dwarf Star',
     distance: '~4.25 light-years',
+    photoKey: 'backdrop',
     fact: 'The closest known star to our Sun. Traveling at Voyager\'s speed, a spacecraft would take over 73,000 years to reach it.'
   },
   {
@@ -26,6 +34,7 @@ export const CODEX_ENTRIES = [
     name: 'Alpha Centauri A & B',
     category: 'Binary Star System',
     distance: '~4.35 light-years',
+    photoKey: 'backdrop',
     fact: 'A bright binary pair orbiting alongside Proxima Centauri, forming our nearest stellar neighborhood.'
   },
   {
@@ -36,6 +45,7 @@ export const CODEX_ENTRIES = [
     name: 'Betelgeuse',
     category: 'Red Supergiant',
     distance: 'Orion Constellation',
+    photoKey: 'crab',
     fact: 'A massive red supergiant and future supernova candidate—at peak brightness its explosion could shine as brightly as the full Moon for days.'
   },
   {
@@ -46,6 +56,7 @@ export const CODEX_ENTRIES = [
     name: 'Orion Nebula (M42)',
     category: 'Star-Forming Nebula',
     distance: '~1,500 light-years',
+    photoKey: 'pillars',
     fact: 'A glowing stellar nursery visible to the naked eye on clear nights just below the three bright stars of Orion\'s belt.'
   },
   {
@@ -56,6 +67,7 @@ export const CODEX_ENTRIES = [
     name: 'Crab Nebula',
     category: 'Pulsar Wind Nebula',
     distance: '~6,500 light-years',
+    photoKey: 'crab',
     fact: 'Left behind by the historic 1054 supernova. At its heart sits a dense pulsar spinning 30 times every second.'
   },
   {
@@ -66,6 +78,7 @@ export const CODEX_ENTRIES = [
     name: 'Pillars of Creation (M16)',
     category: 'Stellar Nursery',
     distance: 'Eagle Nebula',
+    photoKey: 'pillars',
     fact: 'Towering columns of interstellar gas and dust inside the Eagle Nebula that shelter newborn stars from surrounding radiation.'
   },
   {
@@ -76,6 +89,7 @@ export const CODEX_ENTRIES = [
     name: 'The Milky Way Disk',
     category: 'Spiral Galaxy',
     distance: 'Home Galaxy (>100,000 ly wide)',
+    photoKey: 'andromeda',
     fact: 'Our home spiral galaxy holds more than 100 billion stars. The Solar System takes about 240 million years to complete a single orbit.'
   },
   {
@@ -86,6 +100,7 @@ export const CODEX_ENTRIES = [
     name: 'Andromeda Galaxy (M31)',
     category: 'Spiral Galaxy',
     distance: '2.5 million light-years',
+    photoKey: 'andromeda',
     fact: 'Our nearest major spiral neighbor. In angular size across Earth\'s sky, it spans six times the apparent width of the full Moon.'
   },
   {
@@ -96,6 +111,7 @@ export const CODEX_ENTRIES = [
     name: 'The Local Group',
     category: 'Galaxy Group',
     distance: 'Local Galactic Neighborhood',
+    photoKey: 'andromeda',
     fact: 'A gravitationally linked neighborhood containing the Milky Way, Andromeda, and more than 50 smaller galaxies.'
   },
   {
@@ -106,6 +122,7 @@ export const CODEX_ENTRIES = [
     name: 'Coma Cluster',
     category: 'Galaxy Cluster',
     distance: '>20 million ly across',
+    photoKey: 'backdrop',
     fact: 'Houses over 1,000 individual galaxies immersed in tens-of-millions-of-degrees gas and vast reservoirs of dark matter.'
   },
   {
@@ -116,6 +133,7 @@ export const CODEX_ENTRIES = [
     name: 'Laniakea Supercluster',
     category: 'Supercluster',
     distance: 'Outer Edges Host Milky Way',
+    photoKey: 'backdrop',
     fact: 'A colossal supercluster of galaxy groups and clusters whose outer rim is home to our entire Local Group.'
   },
   {
@@ -126,6 +144,7 @@ export const CODEX_ENTRIES = [
     name: 'Sloan Great Wall',
     category: 'Galactic Wall',
     distance: '~1.4 billion ly span',
+    photoKey: 'backdrop',
     fact: 'One of the largest known walls of galaxies, stretching roughly 1.4 billion light-years across the deep universe.'
   },
   {
@@ -136,6 +155,7 @@ export const CODEX_ENTRIES = [
     name: 'The Cosmic Web',
     category: 'Large-Scale Structure',
     distance: 'Universe-Wide',
+    photoKey: 'backdrop',
     fact: 'The grand scaffolding of luminous galaxy filaments and vast empty voids that cradles everything in the cosmos.'
   },
   {
@@ -146,6 +166,7 @@ export const CODEX_ENTRIES = [
     name: 'Observable Universe',
     category: 'Cosmic Horizon',
     distance: '1 Septillion Stars',
+    photoKey: 'backdrop',
     fact: 'Astronomers estimate the observable universe holds up to one septillion (10^24) stars—now gathered inside your Cosmic Vault.'
   }
 ];

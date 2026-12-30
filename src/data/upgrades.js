@@ -9,138 +9,18 @@ export const ACTS = [
 ];
 
 export const UPGRADES = [
-  {
-    id: 'sweep_lens',
-    act: 1,
-    kind: 'active',
-    name: 'Gravitational Lantern',
-    desc: '+1.5 stars per drift harvest & wider gentle attraction aura',
-    baseCost: '5',
-    costScale: 1.32,
-    basePower: '1.5',
-    maxLevel: 25
-  },
-  {
-    id: 'solar_probe',
-    act: 1,
-    kind: 'auto',
-    name: 'Solar-Sail Companion',
-    desc: 'Peaceful automated glider orbiting your vessel and gathering stardust',
-    baseCost: '12',
-    costScale: 1.18,
-    basePower: '0.45',
-    maxLevel: 50
-  },
-  {
-    id: 'resonance_amp',
-    act: 1,
-    kind: 'multiplier',
-    name: 'Harmonic Resonance',
-    desc: '+30% active gliding & cosmic anomaly rewards',
-    baseCost: '45',
-    costScale: 1.65,
-    basePower: '0.3',
-    maxLevel: 15
-  },
-  {
-    id: 'dyson_harvester',
-    act: 1,
-    kind: 'auto',
-    name: 'Dyson Harvester',
-    desc: 'Wraps a star in golden collector rings for steady automated yield',
-    baseCost: '180',
-    costScale: 1.24,
-    basePower: '4.2',
-    maxLevel: 50
-  },
-  {
-    id: 'von_neumann',
-    act: 2,
-    kind: 'auto',
-    name: 'Von Neumann Fleet',
-    desc: 'Self-replicating probes drifting across spiral arms',
-    baseCost: '1.2e3',
-    costScale: 1.22,
-    basePower: '85',
-    maxLevel: 100
-  },
-  {
-    id: 'stellar_nursery',
-    act: 2,
-    kind: 'auto',
-    name: 'Nebula Condenser',
-    desc: 'Gently gathers molecular clouds into luminous newborn stars',
-    baseCost: '5e5',
-    costScale: 1.26,
-    basePower: '4.5e4',
-    maxLevel: 100
-  },
-  {
-    id: 'arm_tether',
-    act: 2,
-    kind: 'auto',
-    name: 'Spiral Arm Tether',
-    desc: 'Weaves thousands of star clusters into a serene galactic stream',
-    baseCost: '2e8',
-    costScale: 1.28,
-    basePower: '3.2e7',
-    maxLevel: 100
-  },
-  {
-    id: 'black_hole_forge',
-    act: 3,
-    kind: 'auto',
-    name: 'Black Hole Forge',
-    desc: 'Channels supermassive accretion disks into galactic pull',
-    baseCost: '1e11',
-    costScale: 1.28,
-    basePower: '2.5e10',
-    maxLevel: 100
-  },
-  {
-    id: 'cluster_anchor',
-    act: 3,
-    kind: 'auto',
-    name: 'Cluster Gravity Anchor',
-    desc: 'Draws entire galaxy clusters into your quiet cosmic wake',
-    baseCost: '5e13',
-    costScale: 1.3,
-    basePower: '1.8e13',
-    maxLevel: 100
-  },
-  {
-    id: 'warp_conduit',
-    act: 4,
-    kind: 'auto',
-    name: 'Warp Conduit',
-    desc: 'Bridges cosmic voids and eases Dark Energy expansion drag',
-    baseCost: '1e16',
-    costScale: 1.3,
-    basePower: '6e15',
-    maxLevel: 100
-  },
-  {
-    id: 'dark_siphon',
-    act: 4,
-    kind: 'auto',
-    name: 'Dark Energy Siphon',
-    desc: 'Turns accelerating cosmic expansion into harvest velocity',
-    baseCost: '2e18',
-    costScale: 1.32,
-    basePower: '2.2e18',
-    maxLevel: 100
-  },
-  {
-    id: 'horizon_vault',
-    act: 5,
-    kind: 'auto',
-    name: 'Cosmic Horizon Vault',
-    desc: 'Folds the observable horizon inward toward 10^24 stars',
-    baseCost: '1e21',
-    costScale: 1.35,
-    basePower: '8e20',
-    maxLevel: 150
-  }
+  { id: 'sweep_lens', act: 1, kind: 'active', name: 'Gravitational Lantern', desc: '+1.5 stars per drift harvest & wider gentle attraction aura', baseCost: '5', costScale: 1.32, basePower: '1.5', maxLevel: 25 },
+  { id: 'solar_probe', act: 1, kind: 'auto', name: 'Solar-Sail Companion', desc: 'Peaceful automated glider orbiting your vessel and gathering stardust', baseCost: '12', costScale: 1.18, basePower: '0.45', maxLevel: 50 },
+  { id: 'resonance_amp', act: 1, kind: 'multiplier', name: 'Harmonic Resonance', desc: '+30% active gliding & cosmic anomaly rewards', baseCost: '45', costScale: 1.65, basePower: '0.3', maxLevel: 15 },
+  { id: 'dyson_harvester', act: 1, kind: 'auto', name: 'Dyson Harvester', desc: 'Wraps a star in golden collector rings for steady automated yield', baseCost: '180', costScale: 1.24, basePower: '4.2', maxLevel: 50 },
+  { id: 'von_neumann', act: 2, kind: 'auto', name: 'Von Neumann Fleet', desc: 'Self-replicating probes drifting across spiral arms', baseCost: '1.2e3', costScale: 1.22, basePower: '85', maxLevel: 100 },
+  { id: 'stellar_nursery', act: 2, kind: 'auto', name: 'Nebula Condenser', desc: 'Gently gathers molecular clouds into luminous newborn stars', baseCost: '5e5', costScale: 1.26, basePower: '4.5e4', maxLevel: 100 },
+  { id: 'arm_tether', act: 2, kind: 'auto', name: 'Spiral Arm Tether', desc: 'Weaves thousands of star clusters into a serene galactic stream', baseCost: '2e8', costScale: 1.28, basePower: '3.2e7', maxLevel: 100 },
+  { id: 'black_hole_forge', act: 3, kind: 'auto', name: 'Black Hole Forge', desc: 'Channels supermassive accretion disks into galactic pull', baseCost: '1e11', costScale: 1.28, basePower: '2.5e10', maxLevel: 100 },
+  { id: 'cluster_anchor', act: 3, kind: 'auto', name: 'Cluster Gravity Anchor', desc: 'Draws entire galaxy clusters into your quiet cosmic wake', baseCost: '5e13', costScale: 1.3, basePower: '1.8e13', maxLevel: 100 },
+  { id: 'warp_conduit', act: 4, kind: 'auto', name: 'Warp Conduit', desc: 'Bridges cosmic voids and eases Dark Energy expansion drag', baseCost: '1e16', costScale: 1.3, basePower: '6e15', maxLevel: 100 },
+  { id: 'dark_siphon', act: 4, kind: 'auto', name: 'Dark Energy Siphon', desc: 'Turns accelerating cosmic expansion into harvest velocity', baseCost: '2e18', costScale: 1.32, basePower: '2.2e18', maxLevel: 100 },
+  { id: 'horizon_vault', act: 5, kind: 'auto', name: 'Cosmic Horizon Vault', desc: 'Folds the observable horizon inward toward 10^24 stars', baseCost: '1e21', costScale: 1.35, basePower: '8e20', maxLevel: 150 }
 ];
 
 export const COSMOLOGICAL_RULES = [
