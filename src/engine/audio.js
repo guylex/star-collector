@@ -1,4 +1,71 @@
-// Lo-Fi Minecraft-inspired generative ambient soundscape + independent star-chime toggle + Voice narration
+// 4-Track Lo-Fi Minecraft-inspired generative soundscape + independent chimes + read-once voice
+
+export const LOFI_TRACKS = [
+  {
+    id: 'quiet_orbit',
+    name: 'Quiet Orbit',
+    key: 'D Major',
+    wave: 'sine',
+    overtone: 'triangle',
+    cutoff: 1050,
+    tempoMs: 5600,
+    scale: [293.66, 329.63, 369.99, 440.0, 493.88, 587.33, 659.25],
+    chords: [
+      [146.83, 220.0, 293.66, 369.99],
+      [123.47, 185.0, 246.94, 329.63],
+      [196.0, 246.94, 293.66, 369.99],
+      [164.81, 246.94, 329.63, 369.99]
+    ]
+  },
+  {
+    id: 'nebula_rain',
+    name: 'Nebula Rain',
+    key: 'F Lydian',
+    wave: 'triangle',
+    overtone: 'sine',
+    cutoff: 920,
+    tempoMs: 6200,
+    scale: [349.23, 392.0, 440.0, 493.88, 523.25, 659.25, 783.99],
+    chords: [
+      [174.61, 220.0, 261.63, 329.63],
+      [196.0, 246.94, 293.66, 392.0],
+      [164.81, 196.0, 246.94, 329.63],
+      [146.83, 220.0, 261.63, 349.23]
+    ]
+  },
+  {
+    id: 'pale_blue_drift',
+    name: 'Pale Blue Drift',
+    key: 'C Minor',
+    wave: 'sine',
+    overtone: 'sine',
+    cutoff: 820,
+    tempoMs: 6800,
+    scale: [261.63, 311.13, 349.23, 392.0, 466.16, 523.25, 622.25],
+    chords: [
+      [130.81, 196.0, 233.08, 311.13],
+      [155.56, 233.08, 293.66, 392.0],
+      [174.61, 207.65, 261.63, 349.23],
+      [116.54, 174.61, 233.08, 293.66]
+    ]
+  },
+  {
+    id: 'midnight_voyager',
+    name: 'Midnight Voyager',
+    key: 'A Minor',
+    wave: 'triangle',
+    overtone: 'triangle',
+    cutoff: 980,
+    tempoMs: 5200,
+    scale: [220.0, 261.63, 293.66, 329.63, 392.0, 440.0, 523.25],
+    chords: [
+      [110.0, 164.81, 220.0, 261.63],
+      [130.81, 196.0, 246.94, 329.63],
+      [174.61, 220.0, 261.63, 329.63],
+      [146.83, 220.0, 261.63, 329.63]
+    ]
+  }
+];
 
 export class CosmicAudio {
   constructor() {
@@ -10,15 +77,22 @@ export class CosmicAudio {
     this.collectSfxEnabled = true;
     this.voiceEnabled = true;
     this.ambientStarted = false;
-    this.scale = [293.66, 329.63, 369.99, 440.0, 493.88, 587.33, 659.25, 739.99];
-    // Warm C418-inspired slow lo-fi voicings
-    this.padChords = [
-      [146.83, 220.0, 293.66, 369.99],  // Dmaj7
-      [123.47, 185.0, 246.94, 329.63],  // Bm9
-      [196.0, 246.94, 293.66, 369.99],  // Gmaj7
-      [164.81, 246.94, 329.63, 369.99]  // Em9
-    ];
+    this.trackIndex = 0;
     this.chordIndex = 0;
+    this.stepsInTrack = 0;
+    this.onTrackChange = null;
+  }
+
+  getCurrentTrack() {
+    return LOFI_TRACKS[this.trackIndex] || LOFI_TRACKS[0];
+  }
+
+  nextTrack() {
+    this.trackIndex = (this.trackIndex + 1) % LOFI_TRACKS.length;
+    this.chordIndex = 0;
+    this.stepsInTrack = 0;
+    if (this.onTrackChange) this.onTrackChange(this.getCurrentTrack());
+    return this.getCurrentTrack();
   }
 
   unlock() {
@@ -31,14 +105,13 @@ export class CosmicAudio {
         this.sfxBus = this.ctx.createGain();
         this.sfxBus.gain.value = this.collectSfxEnabled ? 0.65 : 0;
 
-        // Warm lo-fi tape low-pass & dreamy echo tail
         this.delay = this.ctx.createDelay(1.4);
         this.delay.delayTime.value = 0.48;
         const fb = this.ctx.createGain();
         fb.gain.value = 0.36;
         const lofiFilter = this.ctx.createBiquadFilter();
         lofiFilter.type = 'lowpass';
-        lofiFilter.frequency.value = 1050;
+        lofiFilter.frequency.value = 1020;
 
         this.delay.connect(lofiFilter);
         lofiFilter.connect(fb);
@@ -47,7 +120,6 @@ export class CosmicAudio {
 
         this.musicBus.connect(this.ctx.destination);
         this.sfxBus.connect(this.ctx.destination);
-
         this.startLofiWarmthFloor();
       }
     }
@@ -62,7 +134,6 @@ export class CosmicAudio {
 
   startLofiWarmthFloor() {
     if (!this.ctx || !this.musicBus) return;
-    // Ultra-gentle brownian-filtered tape hiss / cosmic room tone
     const bufferSize = this.ctx.sampleRate * 3;
     const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
     const data = buffer.getChannelData(0);
@@ -80,7 +151,7 @@ export class CosmicAudio {
     lp.type = 'lowpass';
     lp.frequency.value = 420;
     const g = this.ctx.createGain();
-    g.gain.value = 0.014;
+    g.gain.value = 0.013;
     noise.connect(lp);
     lp.connect(g);
     g.connect(this.musicBus);
@@ -135,41 +206,46 @@ export class CosmicAudio {
 
   scheduleAmbientLoop() {
     const playStep = () => {
+      const track = this.getCurrentTrack();
       if (this.musicEnabled && this.ctx && this.ctx.state === 'running') {
-        // Warm slow pad chord
-        this.playWarmPad(this.padChords[this.chordIndex]);
-        this.chordIndex = (this.chordIndex + 1) % this.padChords.length;
+        this.playWarmPad(track.chords[this.chordIndex], track);
+        this.chordIndex = (this.chordIndex + 1) % track.chords.length;
+        this.stepsInTrack++;
 
-        // 1-2 sparse lo-fi felt-piano melody notes drifting in
-        const notesToPlay = Math.random() < 0.55 ? 2 : 1;
+        const notesToPlay = Math.random() < 0.6 ? 2 : 1;
         for (let i = 0; i < notesToPlay; i++) {
           setTimeout(() => {
             if (this.musicEnabled && this.ctx && this.ctx.state === 'running') {
-              const note = this.scale[Math.floor(Math.random() * 6)];
-              this.playFeltNote(note, 0.052, 3.2, this.musicBus);
+              const t = this.getCurrentTrack();
+              const note = t.scale[Math.floor(Math.random() * t.scale.length)];
+              this.playFeltNote(note, 0.048, 3.2, this.musicBus, t);
             }
-          }, 1100 + i * 2100 + Math.random() * 1100);
+          }, 1100 + i * 2000 + Math.random() * 1100);
+        }
+
+        // Smoothly rotate to the next lo-fi track every ~12 bars (~75-90s)
+        if (this.stepsInTrack >= 12) {
+          this.nextTrack();
         }
       }
-      setTimeout(playStep, 5800 + Math.random() * 3400);
+      setTimeout(playStep, track.tempoMs + Math.random() * 2400);
     };
     playStep();
   }
 
-  playWarmPad(freqs) {
+  playWarmPad(freqs, track) {
     if (!this.ctx || !this.musicBus) return;
     const now = this.ctx.currentTime;
     freqs.forEach((f, idx) => {
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       const lpf = this.ctx.createBiquadFilter();
-      osc.type = 'sine';
-      // Slight lo-fi analog detune warmth
+      osc.type = track.wave;
       osc.frequency.setValueAtTime(f + (idx % 2 === 0 ? 0.35 : -0.35), now);
       lpf.type = 'lowpass';
-      lpf.frequency.value = 540;
+      lpf.frequency.value = Math.min(580, track.cutoff * 0.6);
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(0.024, now + 2.4);
+      gain.gain.linearRampToValueAtTime(0.022, now + 2.4);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + 7.2);
       osc.connect(lpf);
       lpf.connect(gain);
@@ -179,24 +255,25 @@ export class CosmicAudio {
     });
   }
 
-  playFeltNote(freq, volume = 0.05, dur = 1.6, targetBus = null) {
+  playFeltNote(freq, volume = 0.048, dur = 1.6, targetBus = null, track = null) {
     if (!this.ctx) return;
     const bus = targetBus || this.sfxBus;
     if (!bus) return;
+    const t = track || this.getCurrentTrack();
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const osc2 = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     const lpf = this.ctx.createBiquadFilter();
 
-    osc.type = 'sine';
-    osc2.type = 'triangle';
+    osc.type = t.wave;
+    osc2.type = t.overtone;
     osc.frequency.setValueAtTime(freq, now);
     osc2.frequency.setValueAtTime(freq * 2, now);
 
     lpf.type = 'lowpass';
-    lpf.frequency.setValueAtTime(1150, now);
-    lpf.frequency.exponentialRampToValueAtTime(340, now + dur);
+    lpf.frequency.setValueAtTime(t.cutoff, now);
+    lpf.frequency.exponentialRampToValueAtTime(320, now + dur);
 
     gain.gain.setValueAtTime(0.0001, now);
     gain.gain.linearRampToValueAtTime(volume, now + 0.03);
@@ -216,22 +293,25 @@ export class CosmicAudio {
 
   playHarvest(step = 0) {
     if (!this.collectSfxEnabled || !this.ctx) return;
-    const idx = Math.floor(step + Math.random() * 2) % this.scale.length;
-    this.playFeltNote(this.scale[idx], 0.042, 0.95, this.sfxBus);
+    const t = this.getCurrentTrack();
+    const idx = Math.floor(step + Math.random() * 2) % t.scale.length;
+    this.playFeltNote(t.scale[idx], 0.04, 0.9, this.sfxBus, t);
   }
 
   playUpgrade() {
     if (!this.collectSfxEnabled || !this.ctx) return;
-    [369.99, 440.0, 587.33].forEach((f, i) => {
-      setTimeout(() => this.playFeltNote(f, 0.045, 1.1, this.sfxBus), i * 90);
+    const t = this.getCurrentTrack();
+    [t.scale[0], t.scale[2], t.scale[4]].forEach((f, i) => {
+      setTimeout(() => this.playFeltNote(f, 0.042, 1.1, this.sfxBus, t), i * 90);
     });
   }
 
   playDiscovery() {
     if (!this.musicEnabled && !this.collectSfxEnabled) return;
+    const t = this.getCurrentTrack();
     const bus = this.musicEnabled ? this.musicBus : this.sfxBus;
-    [440.0, 587.33, 739.99].forEach((f, i) => {
-      setTimeout(() => this.playFeltNote(f, 0.05, 2.0, bus), i * 140);
+    [t.scale[1], t.scale[3], t.scale[5]].forEach((f, i) => {
+      setTimeout(() => this.playFeltNote(f, 0.048, 2.0, bus, t), i * 140);
     });
   }
 

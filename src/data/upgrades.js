@@ -1,11 +1,19 @@
-// Act-tiered upgrades, generators, and Big Bang Primordial Constants
+// Act-tiered upgrades, Ship Hull Evolutions, and Big Bang Primordial Constants
 
 export const ACTS = [
-  { id: 1, name: 'Act 1: Local Neighborhood', target: '1e3', desc: 'Free 25-Min Section — Drift through nearby stars & build your first Dyson Harvester.' },
-  { id: 2, name: 'Act 2: The Milky Way', target: '1e11', desc: 'Deploy self-replicating Von Neumann fleets & unlock Supernova Collapse.' },
-  { id: 3, name: 'Act 3: Local Group & Clusters', target: '1e16', desc: 'Harvest whole galaxies with Black Hole Forges & Singularity resets.' },
-  { id: 4, name: 'Act 4: The Cosmic Web', target: '1e21', desc: 'Counter cosmic expansion drag with Warp Conduits & Dark Energy Siphons.' },
+  { id: 1, name: 'Act 1: Local Neighborhood', target: '1e3', desc: 'Free 25-Min Section — Drift through the Orion Spur & build your first Dyson Harvester.' },
+  { id: 2, name: 'Act 2: The Milky Way', target: '1e11', desc: 'Explore the Perseus, Sagittarius & Scutum–Centaurus arms with Von Neumann fleets.' },
+  { id: 3, name: 'Act 3: Local Group & Clusters', target: '1e16', desc: 'Cross into the Andromeda Corridor & Coma Cluster with Black Hole Forges.' },
+  { id: 4, name: 'Act 4: The Cosmic Web', target: '1e21', desc: 'Counter cosmic expansion drag across Laniakea & the Sloan Great Wall.' },
   { id: 5, name: 'Act 5: Observable Horizon', target: '1e24', desc: 'Pull the final septillionth star into the Cosmic Vault to trigger The Big Bang.' }
+];
+
+export const SHIP_HULLS = [
+  { id: 'dart', name: 'Voyager Dart', cost: '0', pullMult: 1.0, speedMult: 1.0, harvestMult: 1.0, desc: 'Minimalist deep-space diamond probe (Starter Hull).' },
+  { id: 'crescent', name: 'Solar-Sail Crescent', cost: '40', pullMult: 1.2, speedMult: 1.08, harvestMult: 1.1, desc: 'Luminous curved solar wings (+20% pull radius, +8% glide speed).' },
+  { id: 'lantern', name: 'Astral Lantern Ring', cost: '250', pullMult: 1.32, speedMult: 1.18, harvestMult: 1.25, desc: 'Floating geometric halo craft (+32% pull radius, +25% harvest).' },
+  { id: 'manta', name: 'Nebula Manta', cost: '1.2e3', pullMult: 1.48, speedMult: 1.28, harvestMult: 1.5, desc: 'Sweeping cosmic manta with twin plasma wakes (+50% harvest).' },
+  { id: 'astrolabe', name: 'Celestial Astrolabe', cost: '5e4', pullMult: 1.65, speedMult: 1.4, harvestMult: 2.0, desc: 'Crystalline core with orbiting golden rings (×2 active harvest).' }
 ];
 
 export const UPGRADES = [

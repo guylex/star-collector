@@ -1,13 +1,13 @@
 {
   "name": "star-collector-incremental",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
-  "description": "Cinematic lo-fi incremental space game with JWST-style visuals, voice narration, telescope gallery, and named saves.",
+  "description": "Cinematic lo-fi incremental space game with persistent star map, real Milky Way spiral arms, ship evolution, multi-track lo-fi audio, and NASA-style telescope gallery.",
   "type": "module",
   "scripts": {
     "dev": "python3 -m http.server 8080",
     "start": "npx serve ."
   },
-  "keywords": ["incremental", "idle", "lofi", "space", "jwst", "steam", "mobile"],
+  "keywords": ["incremental", "idle", "lofi", "space", "jwst", "astronomy", "steam", "mobile"],
   "license": "MIT"
 }

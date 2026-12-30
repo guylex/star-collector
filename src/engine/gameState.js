@@ -1,6 +1,6 @@
 import { BigNum } from './bignum.js';
 import { CODEX_ENTRIES, CODEX_SETS } from '../data/codex.js';
-import { ACTS, UPGRADES, COSMOLOGICAL_RULES, PRIMORDIAL_UPGRADES } from '../data/upgrades.js';
+import { ACTS, UPGRADES, SHIP_HULLS, COSMOLOGICAL_RULES, PRIMORDIAL_UPGRADES } from '../data/upgrades.js';
 
 const AUTOSAVE_KEY = 'star_collector_save_v1';
 const NAMED_SAVES_KEY = 'star_collector_named_saves_v1';
@@ -28,6 +28,15 @@ export class GameState {
 
     this.upgradeLevels = {};
     this.discoveredIds = [];
+    this.narratedCodexIds = [];
+
+    // Persistent Universe Star Map tracking
+    this.collectedStarIds = new Set();
+    this.regionCounts = {};
+
+    // Ship Hull Shape Progression
+    this.unlockedShips = ['dart'];
+    this.activeShipId = 'dart';
 
     this.resonance = 1.0;
     this.lastActiveTime = Date.now();
@@ -42,6 +51,40 @@ export class GameState {
     if (clearStorage) {
       try { localStorage.removeItem(AUTOSAVE_KEY); } catch (_) {}
     }
+  }
+
+  getActiveShip() {
+    return SHIP_HULLS.find((s) => s.id === this.activeShipId) || SHIP_HULLS[0];
+  }
+
+  unlockOrEquipShip(id) {
+    const hull = SHIP_HULLS.find((s) => s.id === id);
+    if (!hull) return false;
+    if (this.unlockedShips.includes(id)) {
+      this.activeShipId = id;
+      return true;
+    }
+    const cost = BigNum.from(hull.cost);
+    if (this.stars.lt(cost)) return false;
+    this.stars = this.stars.sub(cost);
+    this.unlockedShips.push(id);
+    this.activeShipId = id;
+    return true;
+  }
+
+  markStarCollected(starId, regionId) {
+    if (this.collectedStarIds.has(starId)) return false;
+    this.collectedStarIds.add(starId);
+    if (regionId) {
+      this.regionCounts[regionId] = (this.regionCounts[regionId] || 0) + 1;
+    }
+    return true;
+  }
+
+  shouldAutoNarrate(entryId) {
+    if (this.narratedCodexIds.includes(entryId)) return false;
+    this.narratedCodexIds.push(entryId);
+    return true;
   }
 
   getUniverseTarget() {
@@ -106,11 +149,13 @@ export class GameState {
     const lensLvl = this.getUpgradeLevel('sweep_lens');
     const ampLvl = this.getUpgradeLevel('resonance_amp');
     const lightLvl = this.primordialLevels.light_speed || 0;
+    const ship = this.getActiveShip();
     let base = new BigNum(1 + lensLvl * 1.5, 0);
     const autoBonus = this.getBaseAutoRate().mul(0.28);
     base = base.add(autoBonus);
     base = base.mul(1 + ampLvl * 0.3);
     base = base.mul(1 + lightLvl * 1.0);
+    base = base.mul(ship.harvestMult);
     base = base.mul(this.getCodexSetBonus('local'));
     base = base.mul(this.resonance);
     if (this.surgeTimer > 0) base = base.mul(3.0);
@@ -236,6 +281,9 @@ export class GameState {
     this.darkMatter = new BigNum(0, 0);
     this.spacetime = new BigNum(0, 0);
     this.upgradeLevels = {};
+    // New universe born -> fresh uncollected stars across the cosmos!
+    this.collectedStarIds = new Set();
+    this.regionCounts = {};
     return true;
   }
 
@@ -293,6 +341,11 @@ export class GameState {
       fullUniverseUnlocked: this.fullUniverseUnlocked,
       upgradeLevels: this.upgradeLevels,
       discoveredIds: this.discoveredIds,
+      narratedCodexIds: this.narratedCodexIds,
+      collectedStarIds: Array.from(this.collectedStarIds),
+      regionCounts: this.regionCounts,
+      unlockedShips: this.unlockedShips,
+      activeShipId: this.activeShipId,
       overchargeBank: this.overchargeBank,
       lastSaveTimestamp: this.lastSaveTimestamp
     };
@@ -313,6 +366,11 @@ export class GameState {
     this.fullUniverseUnlocked = Boolean(data.fullUniverseUnlocked);
     this.upgradeLevels = data.upgradeLevels || {};
     this.discoveredIds = Array.isArray(data.discoveredIds) ? data.discoveredIds : [];
+    this.narratedCodexIds = Array.isArray(data.narratedCodexIds) ? data.narratedCodexIds : [...this.discoveredIds];
+    this.collectedStarIds = new Set(Array.isArray(data.collectedStarIds) ? data.collectedStarIds : []);
+    this.regionCounts = data.regionCounts || {};
+    this.unlockedShips = Array.isArray(data.unlockedShips) && data.unlockedShips.length ? data.unlockedShips : ['dart'];
+    this.activeShipId = data.activeShipId || 'dart';
     this.overchargeBank = data.overchargeBank || 0;
     const elapsedSec = Math.max(0, (Date.now() - (data.lastSaveTimestamp || Date.now())) / 1000);
     if (elapsedSec > 10 && this.getBaseAutoRate().gt(0)) {

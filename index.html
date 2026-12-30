@@ -19,17 +19,30 @@
       <div class="title-eyebrow">Observable Universe Incremental</div>
       <h1 class="title-main">Star Collector</h1>
       <p class="title-sub">
-        Drift quietly through deep-space nebulae, listen to a generative lo-fi cosmos, inspect telescope views of real stars and galaxies, and gather all 10<sup>24</sup> stars to ignite the Big Bang.
+        Drift quietly from the Orion Spur across the Milky Way's spiral arms to the Cosmic Web. Every collected star disappears forever from the cosmos as you evolve your vessel and gather all 10<sup>24</sup> stars.
       </p>
       <div class="title-actions">
         <button class="gold" id="enterCosmosBtn">Enter the Cosmos</button>
         <button id="titleLoadBtn">Named Saves</button>
         <button id="titleNewBtn" style="display:none;">New Universe</button>
       </div>
-      <div class="title-footer-note">Headphones recommended • Lo-Fi soundtrack & voice narration toggleable anytime</div>
+      <div class="title-footer-note">Headphones recommended • 4 Lo-Fi tracks, optional chimes & read-once voice narration</div>
     </div>
 
-    <header class="hud-top" id="hudTop">
+    <!-- Always-Visible Live Cosmic Location Indicator -->
+    <div class="location-banner zen-hidden" id="locationBanner">
+      <div class="loc-primary" id="locPrimary">Milky Way Galaxy • Orion Spur (Orion–Cygnus Arm)</div>
+      <div class="loc-secondary" id="locSecondary">0 ly from Sol • 0 Map Stars Cleared</div>
+    </div>
+
+    <!-- Cinematic Region Transition Notice -->
+    <div class="region-transition" id="regionTransition">
+      <div class="rt-eyebrow" id="rtEyebrow">Entering Region</div>
+      <div class="rt-name" id="rtName">Perseus Arm</div>
+      <div class="rt-note" id="rtNote"></div>
+    </div>
+
+    <header class="hud-top zen-hidden" id="hudTop">
       <div class="hud-left">
         <div class="counter-card">
           <div class="star-counter"><span id="starCount">0</span> Stars</div>
@@ -50,16 +63,18 @@
 
       <div class="hud-right">
         <div class="nav-cluster">
-          <button id="openUpgradesBtn">Upgrades</button>
+          <button id="openMapBtn" title="Open Cosmic Star Map (M)">Map</button>
+          <button id="openUpgradesBtn">Upgrades & Ship</button>
           <button id="openPrestigeBtn">Prestige</button>
           <button id="openCodexBtn">Codex (<span id="codexCount">0</span>/14)</button>
           <button id="openSavesBtn">Saves</button>
           <button id="zenBtn" title="Hide UI to simply drift and listen">Zen</button>
         </div>
         <div class="nav-cluster">
-          <button id="lofiBtn" title="Toggle Minecraft-inspired lo-fi soundtrack">Lo-Fi: On</button>
+          <button id="lofiBtn" title="Toggle Lo-Fi ambient soundtrack">Lo-Fi: On</button>
+          <button id="trackBtn" title="Switch Lo-Fi track">Track: Quiet Orbit</button>
           <button id="chimesBtn" title="Toggle star collection chime sound">Chimes: On</button>
-          <button id="voiceBtn" title="Toggle voice narration for star & galaxy facts">Voice: On</button>
+          <button id="voiceBtn" title="Toggle voice narration (reads each discovery once)">Voice: On</button>
           <button id="simOfflineBtn" title="Simulate 15 min offline at 1.0× baseline">Sim Offline +15m</button>
           <button id="warpBtn" title="Fast-forward time to playtest Acts 1–5">Speed: 1×</button>
         </div>
@@ -68,8 +83,8 @@
 
     <button class="zen-restore" id="zenRestoreBtn">Show HUD</button>
 
-    <div class="bottom-hint" id="bottomHint">
-      Glide with WASD / Arrows or hold click/touch • Approach glowing Telescope Landmarks to view high-res photos & hear facts
+    <div class="bottom-hint zen-hidden" id="bottomHint">
+      WASD / Arrows or hold click/touch to glide • Press M for Star Map • Collected stars disappear forever
     </div>
 
     <div class="big-bang-banner" id="bigBangBanner">
@@ -83,6 +98,33 @@
       <div class="toast-actions">
         <button id="toastInspectBtn">View Telescope Photo</button>
         <button id="toastSpeakBtn">Listen</button>
+      </div>
+    </div>
+
+    <!-- Interactive Cosmic Star Map Overlay -->
+    <div class="map-overlay" id="mapOverlay">
+      <div class="map-panel">
+        <div class="map-canvas-wrap">
+          <canvas id="mapCanvas"></canvas>
+          <div class="map-top-label">Click anywhere on the map to set a gentle navigation waypoint</div>
+        </div>
+        <div class="map-sidebar">
+          <div class="card-row">
+            <h3>Cosmic Star Map</h3>
+            <button id="closeMapBtn">Close (M)</button>
+          </div>
+          <div class="card">
+            <div class="card-title">Universe Progress</div>
+            <div class="card-sub" id="mapSummaryStats">0 physical stars cleared • 0/14 Codex</div>
+            <div class="mini-bar"><div class="mini-bar-fill" id="mapUniverseBar" style="width:0%"></div></div>
+            <div class="card-row" style="margin-top:4px;">
+              <button id="clearWaypointBtn">Clear Waypoint</button>
+              <button id="returnSolBtn">Center on Sol</button>
+            </div>
+          </div>
+          <div class="section-label">Astronomical Regions</div>
+          <div id="mapRegionList" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </div>
       </div>
     </div>
 
