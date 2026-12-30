@@ -457,10 +457,7 @@ export class GameState {
     if (this.stars.lt(cost)) return false;
     this.stars = this.stars.sub(cost);
     this.autoPilotUnlocked = true;
-    this.autoPilotUnlocked = Boolean(p.full);
-    this.autoBuyUnlocked = Boolean(p.full);
-    this.autoPilotEnabled = Boolean(p.full);
-    this.autoBuyEnabled = false;
+    this.autoPilotEnabled = true;
     this.save();
     return true;
   }
@@ -548,7 +545,10 @@ export class GameState {
     for (const [k, v] of Object.entries(p.upgrades)) {
       this.upgradeLevels[k] = Math.max(this.upgradeLevels[k] || 0, v);
     }
-    this.autoPilotEnabled = true;
+    this.autoPilotUnlocked = Boolean(p.full);
+    this.autoBuyUnlocked = Boolean(p.full);
+    this.autoPilotEnabled = Boolean(p.full);
+    this.autoBuyEnabled = false;
     this.save();
     return p;
   }
