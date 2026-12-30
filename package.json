@@ -1,0 +1,13 @@
+{
+  "name": "star-collector-incremental",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Collect all 10^24 stars in the observable universe, then trigger the Big Bang.",
+  "type": "module",
+  "scripts": {
+    "dev": "python3 -m http.server 8080",
+    "start": "npx serve ."
+  },
+  "keywords": ["incremental", "idle", "space", "steam", "mobile", "html5-canvas"],
+  "license": "MIT"
+}

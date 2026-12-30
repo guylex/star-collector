@@ -1,0 +1,363 @@
+import { BigNum } from './bignum.js';
+import { CODEX_ENTRIES, CODEX_SETS } from '../data/codex.js';
+import { ACTS, UPGRADES, COSMOLOGICAL_RULES, PRIMORDIAL_UPGRADES } from '../data/upgrades.js';
+
+const SAVE_KEY = 'star_collector_save_v1';
+
+export class GameState {
+  constructor() {
+    this.resetAll(false);
+  }
+
+  resetAll(clearStorage = true) {
+    this.stars = new BigNum(0, 0);
+    this.lifetimeStars = new BigNum(0, 0);
+    this.runStars = new BigNum(0, 0);
+
+    // Prestige & Infinite Mode
+    this.darkMatter = new BigNum(0, 0);
+    this.spacetime = new BigNum(0, 0);
+    this.primordialConstants = 0;
+    this.universeCycle = 1;
+    this.ruleIndex = 0;
+    this.primordialLevels = {};
+
+    // Free 25-min section gate (Act 1 -> Act 2)
+    this.fullUniverseUnlocked = false;
+    this.freeCapReachedNotified = false;
+
+    // Upgrades & Codex
+    this.upgradeLevels = {};
+    this.discoveredIds = [];
+
+    // Active vs Offline split
+    this.resonance = 1.0;        // 1.0 -> 2.5 when actively sweeping/clicking
+    this.lastActiveTime = Date.now();
+    this.surgeTimer = 0;         // 3x burst from transient cosmic events
+    this.overchargeBank = 0;     // seconds banked from offline play (max 1800s)
+    this.overchargeActive = false;
+
+    // Playtest / Dev helpers
+    this.timeWarp = 1;           // 1x, 10x, 100x for testing full 5 acts
+    this.lastSaveTimestamp = Date.now();
+    this.sessionSeconds = 0;
+
+    if (clearStorage) {
+      try { localStorage.removeItem(SAVE_KEY); } catch (_) {}
+    }
+  }
+
+  getUniverseTarget() {
+    // Cycle 1 = 1e24 (observable universe). Infinite mode scales by 1e3 per Big Bang.
+    const exp = 24 + (this.universeCycle - 1) * 3;
+    return new BigNum(1, exp);
+  }
+
+  getCurrentAct() {
+    if (!this.fullUniverseUnlocked) return ACTS[0];
+    const logS = this.lifetimeStars.log10();
+    if (logS < 3) return ACTS[0];
+    if (logS < 11) return ACTS[1];
+    if (logS < 16) return ACTS[2];
+    if (logS < 21) return ACTS[3];
+    return ACTS[4];
+  }
+
+  getUpgradeLevel(id) {
+    return this.upgradeLevels[id] || 0;
+  }
+
+  getUpgradeCost(upg) {
+    const lvl = this.getUpgradeLevel(upg.id);
+    return BigNum.from(upg.baseCost).mul(Math.pow(upg.costScale, lvl));
+  }
+
+  getCodexSetBonus(setId) {
+    const entries = CODEX_ENTRIES.filter((e) => e.set === setId);
+    const allFound = entries.every((e) => this.discoveredIds.includes(e.id));
+    const setObj = CODEX_SETS.find((s) => s.id === setId);
+    return allFound && setObj ? setObj.mult : 1.0;
+  }
+
+  getGlobalMultiplier() {
+    let mult = new BigNum(1, 0);
+    // Dark Matter (+50% per DM)
+    if (this.darkMatter.gt(0)) {
+      mult = mult.mul(this.darkMatter.mul(0.5).add(1));
+    }
+    // Spacetime Curvature (×3 per point compounded softly)
+    if (this.spacetime.gt(0)) {
+      mult = mult.mul(this.spacetime.mul(4).add(1));
+    }
+    // Cosmological rule in Infinite Mode
+    const rule = COSMOLOGICAL_RULES[this.ruleIndex] || COSMOLOGICAL_RULES[0];
+    mult = mult.mul(rule.mult);
+    // Primordial Star Density
+    const densityLvl = this.primordialLevels.star_density || 0;
+    if (densityLvl > 0) mult = mult.mul(Math.pow(4, densityLvl));
+    // Codex cosmic set bonus
+    mult = mult.mul(this.getCodexSetBonus('cosmic'));
+    // Act 4 cosmic expansion drag (mitigated by Warp Conduits & Dark Energy Siphons)
+    if (this.getCurrentAct().id === 4) {
+      const warpLvl = this.getUpgradeLevel('warp_conduit') + this.getUpgradeLevel('dark_siphon');
+      const drag = Math.min(1.0, 0.55 + warpLvl * 0.04);
+      mult = mult.mul(drag);
+    }
+    return mult;
+  }
+
+  getBaseAutoRate() {
+    let total = new BigNum(0, 0);
+    for (const upg of UPGRADES) {
+      if (upg.kind !== 'auto') continue;
+      const lvl = this.getUpgradeLevel(upg.id);
+      if (lvl > 0) {
+        total = total.add(BigNum.from(upg.basePower).mul(lvl));
+      }
+    }
+    total = total.mul(this.getGlobalMultiplier());
+    total = total.mul(this.getCodexSetBonus('milkyway'));
+    return total;
+  }
+
+  getActivePowerPerStar() {
+    const lensLvl = this.getUpgradeLevel('sweep_lens');
+    const ampLvl = this.getUpgradeLevel('resonance_amp');
+    const lightLvl = this.primordialLevels.light_speed || 0;
+    let base = new BigNum(1 + lensLvl * 1.5, 0);
+    // Scale active sweep meaningfully with auto output so active play ALWAYS matters
+    const autoBonus = this.getBaseAutoRate().mul(0.28);
+    base = base.add(autoBonus);
+    base = base.mul(1 + ampLvl * 0.3);
+    base = base.mul(1 + lightLvl * 1.0);
+    base = base.mul(this.getCodexSetBonus('local'));
+    base = base.mul(this.resonance);
+    if (this.surgeTimer > 0) base = base.mul(3.0);
+    if (this.overchargeActive && this.overchargeBank > 0) base = base.mul(2.0);
+    return base;
+  }
+
+  getPlayStateInfo() {
+    const isInteractive = (Date.now() - this.lastActiveTime) < 4000;
+    const baseAuto = this.getBaseAutoRate();
+    let mult = 1.25; // Online Passive
+    let label = 'Online Passive (1.25×)';
+    if (isInteractive) {
+      mult = 1.25 * this.resonance;
+      label = `Interactive Online (${mult.toFixed(2)}×)`;
+    }
+    if (this.surgeTimer > 0) {
+      mult *= 3.0;
+      label = `Cosmic Surge (${mult.toFixed(1)}×)`;
+    }
+    if (this.overchargeActive && this.overchargeBank > 0) {
+      mult *= 2.0;
+    }
+    return {
+      isInteractive,
+      label,
+      onlineRate: baseAuto.mul(mult),
+      offlineRate: baseAuto.mul(1.0),
+      effectiveMultiplier: mult
+    };
+  }
+
+  addStars(amount) {
+    const amt = BigNum.from(amount);
+    if (amt.m <= 0) return [];
+    this.stars = this.stars.add(amt);
+    this.lifetimeStars = this.lifetimeStars.add(amt);
+    this.runStars = this.runStars.add(amt);
+
+    // Cap at 1,000 stars during Free Act 1 until unlocked
+    if (!this.fullUniverseUnlocked && this.lifetimeStars.gte(1000)) {
+      this.stars = BigNum.from(1000);
+      this.lifetimeStars = BigNum.from(1000);
+    }
+
+    return this.checkDiscoveries();
+  }
+
+  checkDiscoveries() {
+    const newlyFound = [];
+    for (const entry of CODEX_ENTRIES) {
+      if (this.discoveredIds.includes(entry.id)) continue;
+      if (this.lifetimeStars.gte(BigNum.from(entry.unlockStars))) {
+        this.discoveredIds.push(entry.id);
+        newlyFound.push(entry);
+      }
+    }
+    return newlyFound;
+  }
+
+  registerActiveInput(boost = 0.08) {
+    this.lastActiveTime = Date.now();
+    this.resonance = Math.min(2.5, this.resonance + boost);
+  }
+
+  buyUpgrade(id) {
+    const upg = UPGRADES.find((u) => u.id === id);
+    if (!upg) return false;
+    if (upg.act > 1 && !this.fullUniverseUnlocked) return false;
+    const lvl = this.getUpgradeLevel(id);
+    if (lvl >= upg.maxLevel) return false;
+    const cost = this.getUpgradeCost(upg);
+    if (this.stars.lt(cost)) return false;
+    this.stars = this.stars.sub(cost);
+    this.upgradeLevels[id] = lvl + 1;
+    return true;
+  }
+
+  // Prestige 1: Supernova Collapse -> Dark Matter
+  getPendingDarkMatter() {
+    if (!this.fullUniverseUnlocked || this.runStars.lt(1e4)) return new BigNum(0, 0);
+    const dampLvl = this.primordialLevels.dark_dampener || 0;
+    const raw = this.runStars.div(1e4).pow(0.55).mul(2).mul(Math.pow(5, dampLvl)).mul(this.getCodexSetBonus('galaxies'));
+    return raw.gte(1) ? raw : new BigNum(0, 0);
+  }
+
+  triggerSupernova() {
+    const gain = this.getPendingDarkMatter();
+    if (gain.lt(1)) return false;
+    this.darkMatter = this.darkMatter.add(gain);
+    this.stars = new BigNum(0, 0);
+    this.runStars = new BigNum(0, 0);
+    // Keep Act 1-2 automated progress reset, keep discoveries & prestige
+    for (const u of UPGRADES) {
+      if (u.act <= 2) this.upgradeLevels[u.id] = 0;
+    }
+    return true;
+  }
+
+  // Prestige 2: Singularity -> Spacetime Curvature
+  getPendingSpacetime() {
+    if (!this.fullUniverseUnlocked || this.runStars.lt(1e11)) return new BigNum(0, 0);
+    const dampLvl = this.primordialLevels.dark_dampener || 0;
+    const raw = this.runStars.div(1e11).pow(0.45).mul(2).mul(Math.pow(5, dampLvl)).mul(this.getCodexSetBonus('galaxies'));
+    return raw.gte(1) ? raw : new BigNum(0, 0);
+  }
+
+  triggerSingularity() {
+    const gain = this.getPendingSpacetime();
+    if (gain.lt(1)) return false;
+    this.spacetime = this.spacetime.add(gain);
+    this.stars = new BigNum(0, 0);
+    this.runStars = new BigNum(0, 0);
+    this.darkMatter = new BigNum(0, 0);
+    this.upgradeLevels = {};
+    return true;
+  }
+
+  // Endgame: The Big Bang -> Infinite Mode
+  canTriggerBigBang() {
+    return this.fullUniverseUnlocked && this.lifetimeStars.gte(this.getUniverseTarget());
+  }
+
+  triggerBigBang() {
+    if (!this.canTriggerBigBang()) return false;
+    this.primordialConstants += 2 + this.universeCycle;
+    this.universeCycle += 1;
+    this.ruleIndex = (this.universeCycle - 1) % COSMOLOGICAL_RULES.length;
+    this.stars = new BigNum(0, 0);
+    this.runStars = new BigNum(0, 0);
+    this.lifetimeStars = new BigNum(0, 0);
+    this.darkMatter = new BigNum(0, 0);
+    this.spacetime = new BigNum(0, 0);
+    this.upgradeLevels = {};
+    return true;
+  }
+
+  buyPrimordial(id) {
+    const item = PRIMORDIAL_UPGRADES.find((p) => p.id === id);
+    if (!item) return false;
+    const lvl = this.primordialLevels[id] || 0;
+    const cost = Math.floor(item.baseCost * Math.pow(item.scale, lvl));
+    if (this.primordialConstants < cost) return false;
+    this.primordialConstants -= cost;
+    this.primordialLevels[id] = lvl + 1;
+    return true;
+  }
+
+  applyOfflineSeconds(seconds) {
+    const capped = Math.min(seconds, 86400);
+    if (capped <= 0) return { gained: new BigNum(0, 0), overchargeAdded: 0, seconds: 0 };
+    const offlineRate = this.getBaseAutoRate(); // 1.0x baseline
+    const gained = offlineRate.mul(capped);
+    this.addStars(gained);
+    const overchargeAdded = Math.min(1800 - this.overchargeBank, capped * 0.25);
+    this.overchargeBank = Math.min(1800, this.overchargeBank + overchargeAdded);
+    return { gained, overchargeAdded, seconds: capped };
+  }
+
+  tick(dt) {
+    const scaledDt = dt * this.timeWarp;
+    this.sessionSeconds += dt;
+
+    // Decay resonance slowly when idle
+    if (Date.now() - this.lastActiveTime > 2500) {
+      this.resonance = Math.max(1.0, this.resonance - dt * 0.14);
+    }
+
+    if (this.surgeTimer > 0) {
+      this.surgeTimer = Math.max(0, this.surgeTimer - dt);
+    }
+
+    if (this.overchargeActive) {
+      this.overchargeBank = Math.max(0, this.overchargeBank - dt);
+      if (this.overchargeBank <= 0) this.overchargeActive = false;
+    }
+
+    const info = this.getPlayStateInfo();
+    const earned = info.onlineRate.mul(scaledDt);
+    return this.addStars(earned);
+  }
+
+  save() {
+    this.lastSaveTimestamp = Date.now();
+    const payload = {
+      stars: this.stars,
+      lifetimeStars: this.lifetimeStars,
+      runStars: this.runStars,
+      darkMatter: this.darkMatter,
+      spacetime: this.spacetime,
+      primordialConstants: this.primordialConstants,
+      universeCycle: this.universeCycle,
+      ruleIndex: this.ruleIndex,
+      primordialLevels: this.primordialLevels,
+      fullUniverseUnlocked: this.fullUniverseUnlocked,
+      upgradeLevels: this.upgradeLevels,
+      discoveredIds: this.discoveredIds,
+      overchargeBank: this.overchargeBank,
+      lastSaveTimestamp: this.lastSaveTimestamp
+    };
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
+    } catch (_) {}
+  }
+
+  load() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return null;
+      const data = JSON.parse(raw);
+      this.stars = BigNum.from(data.stars);
+      this.lifetimeStars = BigNum.from(data.lifetimeStars);
+      this.runStars = BigNum.from(data.runStars);
+      this.darkMatter = BigNum.from(data.darkMatter);
+      this.spacetime = BigNum.from(data.spacetime);
+      this.primordialConstants = data.primordialConstants || 0;
+      this.universeCycle = data.universeCycle || 1;
+      this.ruleIndex = data.ruleIndex || 0;
+      this.primordialLevels = data.primordialLevels || {};
+      this.fullUniverseUnlocked = Boolean(data.fullUniverseUnlocked);
+      this.upgradeLevels = data.upgradeLevels || {};
+      this.discoveredIds = Array.isArray(data.discoveredIds) ? data.discoveredIds : [];
+      this.overchargeBank = data.overchargeBank || 0;
+      const elapsedSec = Math.max(0, (Date.now() - (data.lastSaveTimestamp || Date.now())) / 1000);
+      if (elapsedSec > 10 && this.getBaseAutoRate().gt(0)) {
+        return this.applyOfflineSeconds(elapsedSec);
+      }
+    } catch (_) {}
+    return null;
+  }
+}
