@@ -88,6 +88,12 @@ export class CosmicAudio {
     this.speechQueue = [];
     this.isSpeaking = false;
     this.speechGapTimer = null;
+    this.trackIndex = 0;
+    this.chordIndex = 0;
+    this.stepsInTrack = 0;
+    this.ambientStarted = false;
+    this.onTrackChange = null;
+    this.onSpeechStateChange = null;
     this.currentAudio = null;
     this.onVoicesReady = null;
   }
@@ -219,7 +225,7 @@ export class CosmicAudio {
   }
 
   startLofiWarmthFloor() {
-    if (!this.ctx || !this.musicBus) return;
+    if (!this.ctx || !this.musicBus || !Array.isArray(freqs)) return;
     const bufferSize = this.ctx.sampleRate * 3;
     const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
     const data = buffer.getChannelData(0);

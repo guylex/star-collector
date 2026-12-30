@@ -45,6 +45,82 @@ let voiceFilter = 'all';
 let auditionAudio = null;
 let playingVoiceId = null;
 
+// Live session persistence so expanding to full screen (even if iframe reloads) maintains your exact game!
+const LIVE_SESSION_KEY = 'star_collector_live_session_v1';
+function saveLiveSession() {
+  if (!gameEntered) return;
+  try {
+    const snap = {
+      gameEntered: true,
+      ship: { x: ship.x, y: ship.y, vx: ship.vx, vy: ship.vy, angle: ship.angle },
+      cam: { x: cam.x, y: cam.y },
+      waypoint: waypoint ? { ...waypoint } : null,
+      earthIntro: {
+        active: !!earthIntro.active,
+        progress: earthIntro.progress || 0,
+        collectingSun: !!earthIntro.collectingSun,
+        sunHarvestT: earthIntro.sunHarvestT || 0
+      },
+      zenMode: !!zenMode,
+      ts: Date.now()
+    };
+    const raw = JSON.stringify(snap);
+    try { sessionStorage.setItem(LIVE_SESSION_KEY, raw); } catch (_) {}
+    try { localStorage.setItem(LIVE_SESSION_KEY, raw); } catch (_) {}
+  } catch (_) {}
+}
+
+function clearLiveSession() {
+  try { sessionStorage.removeItem(LIVE_SESSION_KEY); } catch (_) {}
+  try { localStorage.removeItem(LIVE_SESSION_KEY); } catch (_) {}
+}
+
+function tryRestoreLiveSession() {
+  try {
+    const raw = sessionStorage.getItem(LIVE_SESSION_KEY) || localStorage.getItem(LIVE_SESSION_KEY);
+    if (!raw) return false;
+    const snap = JSON.parse(raw);
+    if (!snap || !snap.gameEntered) return false;
+    // Restore seamlessly if saved within the last 30 minutes (e.g., Canvas fullscreen toggle/reload)
+    if (Date.now() - (snap.ts || 0) > 30 * 60 * 1000) return false;
+
+    gameEntered = true;
+    if (snap.ship) {
+      ship.x = Number(snap.ship.x) || 0;
+      ship.y = Number(snap.ship.y) || 0;
+      ship.vx = Number(snap.ship.vx) || 0;
+      ship.vy = Number(snap.ship.vy) || 0;
+      ship.angle = Number(snap.ship.angle) || -Math.PI / 2;
+    }
+    if (snap.cam) {
+      cam.x = Number(snap.cam.x) || ship.x;
+      cam.y = Number(snap.cam.y) || ship.y;
+    }
+    waypoint = snap.waypoint || null;
+
+    document.getElementById('titleCurtain').classList.add('hidden');
+    if (snap.earthIntro && snap.earthIntro.active) {
+      earthIntro.active = true;
+      earthIntro.progress = Math.min(0.96, Number(snap.earthIntro.progress) || 0);
+      earthIntro.collectingSun = false;
+      earthIntro.sunHarvestT = 0;
+      document.getElementById('hudTop').classList.add('zen-hidden');
+      document.getElementById('locationBanner').classList.add('zen-hidden');
+      document.getElementById('bottomHint').classList.add('zen-hidden');
+      const lb = document.getElementById('launchBanner');
+      if (lb) lb.classList.add('active');
+    } else {
+      earthIntro.active = false;
+      document.getElementById('hudTop').classList.remove('zen-hidden');
+      document.getElementById('locationBanner').classList.remove('zen-hidden');
+      document.getElementById('bottomHint').classList.remove('zen-hidden');
+    }
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 
 let canvas, ctx, mapCanvas, mapCtx;
 let width = 1000, height = 650;
@@ -740,7 +816,7 @@ function renderSidePanel() {
           label: 'Reset Run',
           cls: 'gold',
           onClick: () => {
-            state.resetAll(true);
+            clearLiveSession(); state.resetAll(true);
             ship.x = 0; ship.y = 0; cam.x = 0; cam.y = 0;
             mapHistory.length = 0;
             mapHistory.push({ x: 0, y: 0 });
@@ -2089,7 +2165,8 @@ function startEarthToSunLaunch() {
 function enterCosmosNow(forceSkipIntro = false) {
   if (gameEntered) return;
   gameEntered = true;
-  audio.unlock();
+  try { audio.unlock(); } catch (_) {}
+  saveLiveSession();
   document.getElementById('titleCurtain').classList.add('hidden');
 
   const isBrandNewRun = !forceSkipIntro && !state.collectedStarIds.has('sol_origin') && state.lifetimeStars.lt(1);
@@ -2198,9 +2275,10 @@ function gameLoop(ts) {
   }
 
   saveTimer += dt;
-  if (saveTimer >= 5 && gameEntered) {
+  if (saveTimer >= 1.5 && gameEntered) {
     saveTimer = 0;
     state.save();
+    saveLiveSession();
   }
 
 }
@@ -2253,7 +2331,7 @@ window.addEventListener('load', () => {
     }
   });
   document.getElementById('titleLoadBtn').addEventListener('click', () => { enterCosmosNow(true); openDrawer('saves'); });
-  document.getElementById('titleNewBtn').addEventListener('click', () => { state.resetAll(true); enterCosmosNow(); updateHUD(); });
+  document.getElementById('titleNewBtn').addEventListener('click', () => { clearLiveSession(); state.resetAll(true); enterCosmosNow(); updateHUD(); });
 
   window.addEventListener('keydown', (e) => {
     keys[e.code] = true;
@@ -2506,6 +2584,38 @@ window.addEventListener('load', () => {
   setInterval(() => {
     if (drawerOpen && (activeTab === 'upgrades' || activeTab === 'prestige' || activeTab === 'physics')) renderSidePanel();
   }, 900);
+
+  // Fullscreen toggle + responsive ResizeObserver so fullscreen never breaks or stretches canvas
+  const fsBtn = document.getElementById('fullscreenBtn');
+  if (fsBtn) {
+    fsBtn.addEventListener('click', () => {
+      saveLiveSession();
+      state.save();
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.().catch(() => {});
+      } else {
+        document.exitFullscreen?.().catch(() => {});
+      }
+    });
+  }
+  const handleViewportChange = () => {
+    resizeCanvas();
+    if (mapOpen) renderStarMap();
+    if (gameEntered) { state.save(); saveLiveSession(); }
+  };
+  document.addEventListener('fullscreenchange', handleViewportChange);
+  window.addEventListener('beforeunload', () => { if (gameEntered) { state.save(); saveLiveSession(); } });
+  window.addEventListener('pagehide', () => { if (gameEntered) { state.save(); saveLiveSession(); } });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && gameEntered) { state.save(); saveLiveSession(); }
+  });
+  if (typeof ResizeObserver !== 'undefined') {
+    const vp = document.querySelector('.viewport');
+    if (vp) new ResizeObserver(handleViewportChange).observe(vp);
+  }
+
+  // If Canvas expanded to full screen and reloaded the iframe, seamlessly restore the live game!
+  tryRestoreLiveSession();
 
   updateHUD();
   requestAnimationFrame(gameLoop);
