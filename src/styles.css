@@ -230,7 +230,7 @@ button.active-tab-pill {
 /* Dreamy Slide-In Discovery Toast */
 .discovery-toast {
   position: fixed;
-  bottom: 22px;
+  bottom: 62px;
   left: 20px;
   max-width: 340px;
   background: var(--glass-strong);
