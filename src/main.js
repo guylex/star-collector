@@ -1458,6 +1458,7 @@ function finishEarthIntro(skipped = false) {
   ship.y = 0;
   cam.x = 0;
   cam.y = 0;
+  if (!skipped) bigBangFlash = 0.72;
   updateHUD();
 }
 
@@ -1636,8 +1637,8 @@ function drawEarthIntro(dt) {
 
   // Flash transition at the climax of solar collection
   if (earthIntro.collectingSun && earthIntro.sunHarvestT > 0.65) {
-    const fAlpha = (earthIntro.sunHarvestT - 0.65) / 0.35;
-    ctx.fillStyle = `rgba(255, 251, 235, ${Math.min(1, fAlpha).toFixed(2)})`;
+    const fAlpha = ((earthIntro.sunHarvestT - 0.65) / 0.35) * 0.82;
+    ctx.fillStyle = `rgba(255, 251, 235, ${Math.min(0.82, fAlpha).toFixed(2)})`;
     ctx.fillRect(0, 0, width, height);
   }
 }
@@ -2175,6 +2176,7 @@ let uiTimer = 0;
 let saveTimer = 0;
 
 function gameLoop(ts) {
+  requestAnimationFrame(gameLoop);
   if (!lastFrame) lastFrame = ts;
   const dt = Math.min(0.1, (ts - lastFrame) / 1000);
   lastFrame = ts;
@@ -2201,7 +2203,6 @@ function gameLoop(ts) {
     state.save();
   }
 
-  requestAnimationFrame(gameLoop);
 }
 
 window.addEventListener('load', () => {

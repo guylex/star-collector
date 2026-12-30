@@ -168,7 +168,12 @@ export class CosmicAudio {
   }
 
   pickHumanVoice(desiredGender) {
-    if (!this.voices.length) return null;
+    const rawVoices = (this.cachedVoices && this.cachedVoices.length)
+      ? this.cachedVoices
+      : (typeof window !== 'undefined' && 'speechSynthesis' in window ? window.speechSynthesis.getVoices() : []);
+    const allVoices = rawVoices.filter((v) => !/(Bells|Boing|Zarvox|Trinoids|Cellos|Organ|Whisper)/i.test(v.name));
+    if (!allVoices.length) return null;
+
     const targetLang = this.languageCode || 'en-US';
     const baseLang = targetLang.split('-')[0].toLowerCase();
 
@@ -182,9 +187,9 @@ export class CosmicAudio {
       else if (/_us$/i.test(this.customVoiceName) && baseLang === 'en') effLocale = 'en-US';
     }
 
-    const exactLocalePool = this.voices.filter((v) => (v.lang || '').toLowerCase().replace('_', '-') === effLocale.toLowerCase());
-    const langPool = this.voices.filter((v) => (v.lang || '').toLowerCase().startsWith(baseLang));
-    const pool = exactLocalePool.length ? exactLocalePool : (langPool.length ? langPool : this.voices);
+    const exactLocalePool = allVoices.filter((v) => (v.lang || '').toLowerCase().replace('_', '-') === effLocale.toLowerCase());
+    const langPool = allVoices.filter((v) => (v.lang || '').toLowerCase().startsWith(baseLang));
+    const pool = exactLocalePool.length ? exactLocalePool : (langPool.length ? langPool : allVoices);
 
     const sorted = [...pool].sort((a, b) => this._voiceHumanScore(b, effGender) - this._voiceHumanScore(a, effGender));
     return sorted[0] || pool[0];
