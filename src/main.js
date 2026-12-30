@@ -1321,6 +1321,47 @@ function renderStarMap() {
   });
 }
 
+function executeBigBangTransition() {
+  if (!state.triggerBigBang()) return;
+  bigBangFlash = 1.0;
+  audio.playBigBang();
+  updateHUD();
+  saveLiveSession();
+  const rule = COSMOLOGICAL_RULES[state.ruleIndex];
+  showModal(
+    `THE BIG BANG — Universe #${state.universeCycle} Born!`,
+    `All cosmic mass collapsed into a serene new universe with fresh spiral arms, nebular gas, and black holes—and <b>Infinite Mode</b> is now active (automation can now scale beyond 100% of active flight)!<br><br><b>New Cosmological Rule:</b> ${rule.name} (${rule.desc})<br><b>Primordial Constants Available:</b> ${state.primordialConstants}<br><b>Next Target:</b> ${state.getUniverseTarget().format()} M☉.`,
+    [{ label: 'Enter Infinite Cycle', cls: 'gold', onClick: () => openDrawer('prestige') }],
+    TELESCOPE_IMAGES.cosmic_web
+  );
+}
+
+function openObservableUniverseFinale() {
+  if (!state.canTriggerBigBang()) return;
+  state.observableFinaleShown = true;
+  const phys = state.getPhysicsTelemetry();
+  const totalObjs = state.physicalStarsCount + state.gasCloudsCount + state.blackHolesCount;
+  const bodyHtml =
+    `<b>You have gathered the entire Observable Universe — ${state.lifetimeStars.format()} M☉ (${phys.massKg.format()} kg)!</b><br><br>` +
+    `<b>Your Voyage Summary:</b><br>` +
+    `• <b>Distance Traveled:</b> ${formatSci(phys.distLy, 'ly')} (${formatSci(phys.distKm, 'km')}) — a trip that would take NASA's Voyager 1 <b>${formatYears(phys.voyagerYears)}</b><br>` +
+    `• <b>Cosmic Mass Captured:</b> ${state.lifetimeStars.format()} M☉ (${phys.equivEarths.format()} × Earths; event horizon radius ${phys.schwarzschildKm.format()} km)<br>` +
+    `• <b>Objects Cleared &amp; Knowledge:</b> ${totalObjs.toLocaleString('en-US')} cosmic bodies cleared • ${state.discoveredIds.length}/${CODEX_ENTRIES.length} Codex entries discovered<br><br>` +
+    `<b>About the Observable Universe:</b><br>` +
+    `Across a sphere <b>93 billion light-years</b> wide, roughly <b>2 trillion galaxies</b> hold ~7.5 × 10²² Solar Masses of ordinary baryonic matter—yet that luminous matter is only ~<b>5%</b> of the cosmos, woven along a scaffold of ~<b>27% Dark Matter</b> and propelled by ~<b>68% Dark Energy</b> over 13.8 billion years of expansion.<br><br>` +
+    `Ready to collapse this horizon into <b>The Big Bang</b> and unlock <b>Infinite Mode</b> (where Primordial Constants &amp; uncapped collector fleets begin)?`;
+  showModal(
+    'The Observable Universe — Complete',
+    bodyHtml,
+    [
+      { label: 'Stay & Explore', onClick: () => {} },
+      { label: 'Proceed to Infinite Mode (Big Bang)', cls: 'gold', onClick: executeBigBangTransition }
+    ],
+    TELESCOPE_IMAGES.cosmic_web
+  );
+}
+
+
 function updateHUD() {
   const act = state.getCurrentAct();
   const info = state.getPlayStateInfo();
@@ -3265,46 +3306,6 @@ window.addEventListener('load', () => {
     reader.readAsText(file);
     e.target.value = '';
   });
-
-  function executeBigBangTransition() {
-    if (!state.triggerBigBang()) return;
-    bigBangFlash = 1.0;
-    audio.playBigBang();
-    updateHUD();
-    saveLiveSession();
-    const rule = COSMOLOGICAL_RULES[state.ruleIndex];
-    showModal(
-      `THE BIG BANG — Universe #${state.universeCycle} Born!`,
-      `All cosmic mass collapsed into a serene new universe with fresh spiral arms, nebular gas, and black holes—and <b>Infinite Mode</b> is now active (automation can now scale beyond 100% of active flight)!<br><br><b>New Cosmological Rule:</b> ${rule.name} (${rule.desc})<br><b>Primordial Constants Available:</b> ${state.primordialConstants}<br><b>Next Target:</b> ${state.getUniverseTarget().format()} M☉.`,
-      [{ label: 'Enter Infinite Cycle', cls: 'gold', onClick: () => openDrawer('prestige') }],
-      TELESCOPE_IMAGES.cosmic_web
-    );
-  }
-
-  function openObservableUniverseFinale() {
-    if (!state.canTriggerBigBang()) return;
-    state.observableFinaleShown = true;
-    const phys = state.getPhysicsTelemetry();
-    const totalObjs = state.physicalStarsCount + state.gasCloudsCount + state.blackHolesCount;
-    const bodyHtml =
-      `<b>You have gathered the entire Observable Universe — ${state.lifetimeStars.format()} M☉ (${phys.massKg.format()} kg)!</b><br><br>` +
-      `<b>Your Voyage Summary:</b><br>` +
-      `• <b>Distance Traveled:</b> ${formatSci(phys.distLy, 'ly')} (${formatSci(phys.distKm, 'km')}) — a trip that would take NASA's Voyager 1 <b>${formatYears(phys.voyagerYears)}</b><br>` +
-      `• <b>Cosmic Mass Captured:</b> ${state.lifetimeStars.format()} M☉ (${phys.equivEarths.format()} × Earths; event horizon radius ${phys.schwarzschildKm.format()} km)<br>` +
-      `• <b>Objects Cleared &amp; Knowledge:</b> ${totalObjs.toLocaleString('en-US')} cosmic bodies cleared • ${state.discoveredIds.length}/${CODEX_ENTRIES.length} Codex entries discovered<br><br>` +
-      `<b>About the Observable Universe:</b><br>` +
-      `Across a sphere <b>93 billion light-years</b> wide, roughly <b>2 trillion galaxies</b> hold ~7.5 × 10²² Solar Masses of ordinary baryonic matter—yet that luminous matter is only ~<b>5%</b> of the cosmos, woven along a scaffold of ~<b>27% Dark Matter</b> and propelled by ~<b>68% Dark Energy</b> over 13.8 billion years of expansion.<br><br>` +
-      `Ready to collapse this horizon into <b>The Big Bang</b> and unlock <b>Infinite Mode</b> (where Primordial Constants &amp; uncapped collector fleets begin)?`;
-    showModal(
-      'The Observable Universe — Complete',
-      bodyHtml,
-      [
-        { label: 'Stay & Explore', onClick: () => {} },
-        { label: 'Proceed to Infinite Mode (Big Bang)', cls: 'gold', onClick: executeBigBangTransition }
-      ],
-      TELESCOPE_IMAGES.cosmic_web
-    );
-  }
 
   document.getElementById('triggerBigBangBtn').addEventListener('click', () => {
     audio.unlock();
