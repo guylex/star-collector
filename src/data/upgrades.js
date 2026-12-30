@@ -1,20 +1,24 @@
-// Act-tiered cosmic mass upgrades, Ship Hull Evolutions, and Big Bang Primordial Constants
-// Rebalanced: every enhancement has 8–15 impactful levels (no 100-level bloat) and deep multi-session pacing.
+// Act-tiered cosmic mass upgrades, 10 Tiered Ship Hull Evolutions (Acts 1–5), and Big Bang Primordial Constants
 
 export const ACTS = [
   { id: 1, name: 'Act 1: Orion Spur', target: '1e3', desc: 'Collect 1,000 M☉ of stars, nebular gas & nearby remnants across the Orion Spur.' },
   { id: 2, name: 'Act 2: The Milky Way', target: '1e11', desc: 'Cross inter-arm voids into Perseus & Sagittarius arms and siphon Sagittarius A*.' },
   { id: 3, name: 'Act 3: Local Group & Clusters', target: '1e16', desc: 'Cross the Intergalactic Void to Andromeda (M31), Virgo (M87*) & Coma Cluster.' },
   { id: 4, name: 'Act 4: The Cosmic Web', target: '1e21', desc: 'Bridge immense Cosmic Voids across Laniakea & the Sloan Great Wall.' },
-  { id: 5, name: 'Act 5: Observable Horizon', target: '7.5e22', desc: 'Gather all 7.5 × 10^22 M☉ of observable baryonic matter to trigger The Big Bang.' }
+  { id: 5, name: 'Act 5: Observable Horizon', target: '7.5e22', desc: 'Gather all 7.5 × 10^22 M☉ of observable baryonic matter to unlock The Big Bang.' }
 ];
 
 export const SHIP_HULLS = [
-  { id: 'dart', name: 'Voyager Dart', cost: '0', pullMult: 1.0, speedMult: 1.0, harvestMult: 1.0, desc: 'Minimalist deep-space diamond probe (Starter Hull).' },
-  { id: 'crescent', name: 'Solar-Sail Crescent', cost: '75', pullMult: 1.2, speedMult: 1.15, harvestMult: 1.25, desc: 'Luminous curved solar wings (+15% cruise speed, +20% pull radius, +25% active harvest).' },
-  { id: 'lantern', name: 'Astral Lantern Ring', cost: '550', pullMult: 1.35, speedMult: 1.3, harvestMult: 1.6, desc: 'Floating geometric halo craft (+30% cruise speed, +35% pull radius, +60% active harvest).' },
-  { id: 'manta', name: 'Nebula Manta', cost: '6e3', pullMult: 1.5, speedMult: 1.48, harvestMult: 2.2, desc: 'Sweeping cosmic manta with twin plasma wakes (+48% speed, ×2.2 active harvest).' },
-  { id: 'astrolabe', name: 'Celestial Astrolabe', cost: '4e6', pullMult: 1.72, speedMult: 1.72, harvestMult: 3.4, desc: 'Crystalline core with orbiting golden rings (+72% speed, ×3.4 active mass siphon).' }
+  { id: 'dart', act: 1, name: 'Voyager Dart', cost: '0', pullMult: 1.0, speedMult: 1.0, harvestMult: 1.0, desc: 'Minimalist deep-space diamond probe (Starter Hull).' },
+  { id: 'crescent', act: 1, name: 'Solar-Sail Crescent', cost: '75', pullMult: 1.2, speedMult: 1.15, harvestMult: 1.3, desc: 'Luminous curved solar wings (+15% cruise speed, +20% pull radius, ×1.3 harvest).' },
+  { id: 'lantern', act: 1, name: 'Astral Lantern Ring', cost: '550', pullMult: 1.35, speedMult: 1.3, harvestMult: 1.8, desc: 'Floating geometric halo craft (+30% cruise speed, +35% pull radius, ×1.8 harvest).' },
+  { id: 'manta', act: 2, name: 'Nebula Manta', cost: '1.2e4', pullMult: 1.5, speedMult: 1.48, harvestMult: 3.0, desc: 'Sweeping cosmic manta with twin plasma wakes (+48% speed, ×3.0 active harvest).' },
+  { id: 'astrolabe', act: 2, name: 'Celestial Astrolabe', cost: '2.5e7', pullMult: 1.68, speedMult: 1.68, harvestMult: 6.5, desc: 'Crystalline core with orbiting golden rings (+68% speed, ×6.5 active mass siphon).' },
+  { id: 'valkyrie', act: 3, name: 'Pulsar Valkyrie', cost: '8e10', pullMult: 1.88, speedMult: 1.9, harvestMult: 18.0, desc: 'Relativistic twin-lance needle with pulsar corona (+90% speed, ×18 active harvest).' },
+  { id: 'sovereign', act: 3, name: 'Quasar Sovereign', cost: '2.5e13', pullMult: 2.1, speedMult: 2.12, harvestMult: 55.0, desc: 'Accretion-disk crown vessel with polar relativistic jets (+112% speed, ×55 harvest).' },
+  { id: 'leviathan', act: 4, name: 'Void Leviathan', cost: '1.2e16', pullMult: 2.35, speedMult: 2.35, harvestMult: 180.0, desc: 'Tri-ring dark-matter hull gliding effortlessly across cosmic supervoids (×180 harvest).' },
+  { id: 'weaver', act: 4, name: 'Filament Weaver', cost: '4e19', pullMult: 2.65, speedMult: 2.6, harvestMult: 650.0, desc: 'Hyper-lattice geometric starcraft spun from golden cosmic web filaments (×650 harvest).' },
+  { id: 'singularity_ark', act: 5, name: 'Horizon Singularity Ark', cost: '1.2e22', pullMult: 3.0, speedMult: 2.9, harvestMult: 2400.0, desc: 'Ultimate pre-Big Bang vessel crowned by an event horizon and orbiting galaxies (×2,400 harvest).' }
 ];
 
 export const UPGRADES = [
@@ -30,7 +34,9 @@ export const UPGRADES = [
   { id: 'cluster_anchor', act: 3, kind: 'auto', name: 'Cluster Gravity Anchor', desc: 'Extends collector sector-clearing reach across Andromeda & Virgo clusters', baseCost: '6e12', costScale: 2.5, basePower: '1.8e10', maxLevel: 10 },
   { id: 'warp_conduit', act: 4, kind: 'active', name: 'Void Warp Conduit', desc: 'Bridges Cosmic Voids (×5.5 harvest) and counters Dark Energy expansion drag', baseCost: '4e15', costScale: 2.65, basePower: '5.5', maxLevel: 12 },
   { id: 'dark_siphon', act: 4, kind: 'auto', name: 'Dark Energy Siphon', desc: 'Feeds collector fleets during deep Cosmic Web sweeps & Infinite Mode scaling', baseCost: '5e17', costScale: 2.6, basePower: '4e14', maxLevel: 10 },
-  { id: 'horizon_vault', act: 5, kind: 'active', name: 'Cosmic Horizon Vault', desc: 'Folds the observable horizon inward (×7 harvest per level) toward 7.5 × 10^22 M☉', baseCost: '2e20', costScale: 2.85, basePower: '7.0', maxLevel: 10 }
+  { id: 'horizon_vault', act: 5, kind: 'active', name: 'Cosmic Horizon Vault', desc: 'Folds the observable horizon inward (×6.5 harvest per level) toward 7.5 × 10^22 M☉', baseCost: '2e20', costScale: 2.75, basePower: '6.5', maxLevel: 10 },
+  { id: 'laniakea_loom', act: 5, kind: 'active', name: 'Laniakea Gravity Loom', desc: 'Endgame megastructure weaving supercluster tides into ×9.0 mass harvest per level', baseCost: '1.5e21', costScale: 2.9, basePower: '9.0', maxLevel: 8 },
+  { id: 'planck_core', act: 5, kind: 'active', name: 'Planck Singularity Core', desc: 'Sought-after final-tier harmonic core (×14 harvest per level) preparing the Big Bang', baseCost: '1.5e22', costScale: 3.1, basePower: '14.0', maxLevel: 6 }
 ];
 
 export const COSMOLOGICAL_RULES = [

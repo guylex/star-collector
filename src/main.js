@@ -377,7 +377,7 @@ function showDiscoveryToast(entry, durationMs = 3500, isLandmarkPass = false) {
   toast.classList.add('show');
   audio.playDiscovery();
   if (audio.voiceEnabled && gameEntered && state.shouldAutoNarrate(entry.id)) {
-    audio.playNarration(CODEX_AUDIO[entry.id], false, false);
+    audio.playNarration(CODEX_AUDIO[entry.audioKey || entry.id], false, false);
   }
   const fill = document.getElementById('toastTimerFill');
   if (fill) {
@@ -534,7 +534,8 @@ function renderSidePanel() {
     shipLbl.textContent = 'Vessel Hull Shapes (Visible Transformation)';
     body.appendChild(shipLbl);
 
-    SHIP_HULLS.forEach((hull) => {
+    const hullActCap = state.getCurrentAct().id + (state.fullUniverseUnlocked ? 1 : 0);
+    SHIP_HULLS.filter((h) => (h.act || 1) <= hullActCap || state.unlockedShips.includes(h.id)).forEach((hull) => {
       const unlocked = state.unlockedShips.includes(hull.id);
       const equipped = state.activeShipId === hull.id;
       const cost = BigNum.from(hull.cost);
@@ -770,7 +771,12 @@ function renderSidePanel() {
         <span class="badge-lvl">${state.primordialConstants} Constants</span>
       </div>
       <div class="card-sub"><b>Active Rule:</b> ${rule.name} — ${rule.desc}</div>
-      <div class="card-sub">Next Big Bang Target: <b>${state.getUniverseTarget().format()} M☉</b></div>
+      <div class="card-sub">Observable Universe Target: <b>${state.getUniverseTarget().format()} M☉</b></div>
+      <div class="card-sub" style="margin-top:4px;color:${state.canTriggerBigBang() ? '#a7f3d0' : '#94a3b8'};">
+        ${state.canTriggerBigBang()
+          ? '✦ Full Observable Universe Collected! Open the Finale to enter Infinite Mode.'
+          : '🔒 Locked until 100% of the Observable Universe (7.5 × 10²² M☉) has been gathered.'}
+      </div>
     `;
     body.appendChild(bbCard);
 
@@ -835,7 +841,7 @@ function renderSidePanel() {
           eCard.querySelector('.codex-thumb').addEventListener('click', () => openTelescopeObservation(entry, false));
           eCard.querySelector('.inspect-btn').addEventListener('click', () => openTelescopeObservation(entry, false));
           eCard.querySelector('.listen-btn').addEventListener('click', () => {
-            audio.playNarration(CODEX_AUDIO[entry.id], true, true);
+            audio.playNarration(CODEX_AUDIO[entry.audioKey || entry.id], true, true);
           });
         } else {
           eCard.innerHTML = `
@@ -1380,7 +1386,11 @@ function updateHUD() {
     document.getElementById('goalReadout').textContent = `${state.lifetimeStars.format()} / ${state.getUniverseTarget().format()} M☉`;
   }
   document.getElementById('progressFill').style.width = `${pct.toFixed(1)}%`;
-  document.getElementById('bigBangBanner').classList.toggle('visible', state.canTriggerBigBang());
+  const bbReady = state.canTriggerBigBang();
+  document.getElementById('bigBangBanner').classList.toggle('visible', bbReady);
+  if (bbReady && gameEntered && !state.observableFinaleShown && !earthIntro.active && !document.getElementById('modalBackdrop')?.classList.contains('open')) {
+    openObservableUniverseFinale();
+  }
 }
 
 function drawDiffractionStar(sx, sy, r, core, glow, withSpikes) {
@@ -1655,7 +1665,7 @@ function drawShipHull(shipSx, shipSy, time) {
     ctx.beginPath();
     ctx.arc(3, 0, 3.5, 0, Math.PI * 2);
     ctx.fill();
-  } else {
+  } else if (hull.id === 'astrolabe') {
     ctx.strokeStyle = '#fde68a';
     ctx.lineWidth = 1.6;
     ctx.save();
@@ -1676,6 +1686,76 @@ function drawShipHull(shipSx, shipSy, time) {
     ctx.moveTo(9, 0); ctx.lineTo(0, -6); ctx.lineTo(-9, 0); ctx.lineTo(0, 6);
     ctx.closePath();
     ctx.fill();
+  } else if (hull.id === 'valkyrie') {
+    ctx.fillStyle = '#e0f2fe';
+    ctx.beginPath();
+    ctx.moveTo(20, 0); ctx.lineTo(-10, -10); ctx.lineTo(-4, -3); ctx.lineTo(-12, 0); ctx.lineTo(-4, 3); ctx.lineTo(-10, 10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(16, -6); ctx.lineTo(-6, -13);
+    ctx.moveTo(16, 6); ctx.lineTo(-6, 13);
+    ctx.stroke();
+    ctx.fillStyle = '#fde68a';
+    ctx.beginPath(); ctx.arc(4, 0, 3.2, 0, Math.PI * 2); ctx.fill();
+  } else if (hull.id === 'sovereign') {
+    ctx.strokeStyle = '#fb923c';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = '#fde68a';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(0, -21); ctx.lineTo(0, 21); ctx.stroke();
+    ctx.fillStyle = '#090d1a';
+    ctx.beginPath(); ctx.arc(0, 0, 6.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.moveTo(19, 0); ctx.lineTo(11, -4.5); ctx.lineTo(11, 4.5); ctx.closePath(); ctx.fill();
+  } else if (hull.id === 'leviathan') {
+    ctx.strokeStyle = '#a78bfa';
+    ctx.lineWidth = 2;
+    for (let k = 0; k < 3; k++) {
+      ctx.beginPath();
+      ctx.arc(-4 + k * 5, 0, 13 - k * 2.5, -1.2, 1.2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#f5f3ff';
+    ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(-10, -8); ctx.lineTo(-5, 0); ctx.lineTo(-10, 8); ctx.closePath(); ctx.fill();
+  } else if (hull.id === 'weaver') {
+    ctx.save();
+    ctx.rotate(time * 0.8);
+    ctx.strokeStyle = '#fde68a';
+    ctx.lineWidth = 1.5;
+    for (let k = 0; k < 6; k++) {
+      const a = (k * Math.PI) / 3;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * 17, Math.sin(a) * 17); ctx.stroke();
+    }
+    ctx.restore();
+    ctx.strokeStyle = '#7dd3fc';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(0, 0, 14, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(0, 0, 5.5, 0, Math.PI * 2); ctx.fill();
+  } else {
+    // Horizon Singularity Ark — Ultimate Pre-Big Bang Vessel
+    ctx.save();
+    ctx.rotate(time * 0.9);
+    ctx.strokeStyle = '#fde68a';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.ellipse(0, 0, 21, 9, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.ellipse(0, 0, 21, 9, Math.PI / 3, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = '#c4b5fd';
+    ctx.beginPath(); ctx.ellipse(0, 0, 21, 9, -Math.PI / 3, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = '#02040a';
+    ctx.beginPath(); ctx.arc(0, 0, 7.5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.arc(0, 0, 7.8, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#fde68a';
+    ctx.beginPath(); ctx.moveTo(22, 0); ctx.lineTo(14, -4); ctx.lineTo(14, 4); ctx.closePath(); ctx.fill();
   }
   ctx.restore();
 }
@@ -2973,7 +3053,7 @@ window.addEventListener('load', () => {
     document.getElementById('discoveryToast')?.classList.remove('show');
     if (lastToastEntry) openTelescopeObservation(lastToastEntry, false);
   });
-  document.getElementById('toastSpeakBtn').addEventListener('click', () => { if (lastToastEntry) audio.playNarration(CODEX_AUDIO[lastToastEntry.id], true, true); });
+  document.getElementById('toastSpeakBtn').addEventListener('click', () => { if (lastToastEntry) audio.playNarration(CODEX_AUDIO[lastToastEntry.audioKey || lastToastEntry.id], true, true); });
 
   document.getElementById('lofiBtn').addEventListener('click', () => {
     audio.unlock();
@@ -3186,21 +3266,50 @@ window.addEventListener('load', () => {
     e.target.value = '';
   });
 
+  function executeBigBangTransition() {
+    if (!state.triggerBigBang()) return;
+    bigBangFlash = 1.0;
+    audio.playBigBang();
+    updateHUD();
+    saveLiveSession();
+    const rule = COSMOLOGICAL_RULES[state.ruleIndex];
+    showModal(
+      `THE BIG BANG — Universe #${state.universeCycle} Born!`,
+      `All cosmic mass collapsed into a serene new universe with fresh spiral arms, nebular gas, and black holes—and <b>Infinite Mode</b> is now active (automation can now scale beyond 100% of active flight)!<br><br><b>New Cosmological Rule:</b> ${rule.name} (${rule.desc})<br><b>Primordial Constants Available:</b> ${state.primordialConstants}<br><b>Next Target:</b> ${state.getUniverseTarget().format()} M☉.`,
+      [{ label: 'Enter Infinite Cycle', cls: 'gold', onClick: () => openDrawer('prestige') }],
+      TELESCOPE_IMAGES.cosmic_web
+    );
+  }
+
+  function openObservableUniverseFinale() {
+    if (!state.canTriggerBigBang()) return;
+    state.observableFinaleShown = true;
+    const phys = state.getPhysicsTelemetry();
+    const totalObjs = state.physicalStarsCount + state.gasCloudsCount + state.blackHolesCount;
+    const bodyHtml =
+      `<b>You have gathered the entire Observable Universe — ${state.lifetimeStars.format()} M☉ (${phys.massKg.format()} kg)!</b><br><br>` +
+      `<b>Your Voyage Summary:</b><br>` +
+      `• <b>Distance Traveled:</b> ${formatSci(phys.distLy, 'ly')} (${formatSci(phys.distKm, 'km')}) — a trip that would take NASA's Voyager 1 <b>${formatYears(phys.voyagerYears)}</b><br>` +
+      `• <b>Cosmic Mass Captured:</b> ${state.lifetimeStars.format()} M☉ (${phys.equivEarths.format()} × Earths; event horizon radius ${phys.schwarzschildKm.format()} km)<br>` +
+      `• <b>Objects Cleared &amp; Knowledge:</b> ${totalObjs.toLocaleString('en-US')} cosmic bodies cleared • ${state.discoveredIds.length}/${CODEX_ENTRIES.length} Codex entries discovered<br><br>` +
+      `<b>About the Observable Universe:</b><br>` +
+      `Across a sphere <b>93 billion light-years</b> wide, roughly <b>2 trillion galaxies</b> hold ~7.5 × 10²² Solar Masses of ordinary baryonic matter—yet that luminous matter is only ~<b>5%</b> of the cosmos, woven along a scaffold of ~<b>27% Dark Matter</b> and propelled by ~<b>68% Dark Energy</b> over 13.8 billion years of expansion.<br><br>` +
+      `Ready to collapse this horizon into <b>The Big Bang</b> and unlock <b>Infinite Mode</b> (where Primordial Constants &amp; uncapped collector fleets begin)?`;
+    showModal(
+      'The Observable Universe — Complete',
+      bodyHtml,
+      [
+        { label: 'Stay & Explore', onClick: () => {} },
+        { label: 'Proceed to Infinite Mode (Big Bang)', cls: 'gold', onClick: executeBigBangTransition }
+      ],
+      TELESCOPE_IMAGES.cosmic_web
+    );
+  }
+
   document.getElementById('triggerBigBangBtn').addEventListener('click', () => {
     audio.unlock();
-    if (state.triggerBigBang()) {
-      bigBangFlash = 1.0;
-      audio.playBigBang();
-      updateHUD();
-      saveLiveSession();
-      const rule = COSMOLOGICAL_RULES[state.ruleIndex];
-      showModal(
-        `THE BIG BANG — Universe #${state.universeCycle} Born!`,
-        `All cosmic mass collapsed into a serene new universe with fresh spiral arms, nebular gas, and black holes!<br><br><b>New Cosmological Rule:</b> ${rule.name} (${rule.desc})<br><b>Primordial Constants Available:</b> ${state.primordialConstants}<br><b>Next Target:</b> ${state.getUniverseTarget().format()} M☉.`,
-        [{ label: 'Enter Infinite Cycle', cls: 'gold', onClick: () => openDrawer('prestige') }],
-        TELESCOPE_IMAGES.backdrop
-      );
-    }
+    if (!state.canTriggerBigBang()) return;
+    openObservableUniverseFinale();
   });
 
   setInterval(() => {

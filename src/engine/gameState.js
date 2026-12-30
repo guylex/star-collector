@@ -35,6 +35,7 @@ export class GameState {
 
     this.fullUniverseUnlocked = false;
     this.freeCapReachedNotified = false;
+    this.observableFinaleShown = false;
 
     this.upgradeLevels = {};
     this.discoveredIds = [];
@@ -244,7 +245,8 @@ export class GameState {
     mult = mult.mul(rule.mult);
     const densityLvl = this.primordialLevels.star_density || 0;
     if (densityLvl > 0) mult = mult.mul(Math.pow(4, densityLvl));
-    mult = mult.mul(this.getCodexSetBonus('cosmic'));
+    mult = mult.mul(this.getCodexSetBonus('superclusters'));
+    mult = mult.mul(this.getCodexSetBonus('horizon'));
     if (this.getCurrentAct().id === 4) {
       const warpLvl = this.getUpgradeLevel('warp_conduit') + this.getUpgradeLevel('dark_siphon');
       const drag = Math.min(1.0, 0.45 + warpLvl * 0.045);
@@ -272,7 +274,11 @@ export class GameState {
     if (tetherLvl > 0) base = base.mul(Math.pow(3.2, tetherLvl));
     if (forgeLvl > 0) base = base.mul(Math.pow(4.5, forgeLvl));
     if (conduitLvl > 0) base = base.mul(Math.pow(5.5, conduitLvl));
-    if (vaultLvl > 0) base = base.mul(Math.pow(7.0, vaultLvl));
+    const loomLvl = this.getUpgradeLevel('laniakea_loom');
+    const planckLvl = this.getUpgradeLevel('planck_core');
+    if (vaultLvl > 0) base = base.mul(Math.pow(6.5, vaultLvl));
+    if (loomLvl > 0) base = base.mul(Math.pow(9.0, loomLvl));
+    if (planckLvl > 0) base = base.mul(Math.pow(14.0, planckLvl));
 
     base = base.mul(this.getGlobalMultiplier());
     base = base.mul(1 + lightLvl * 1.0);
@@ -428,6 +434,7 @@ export class GameState {
     this.physicalStarsCount = 0;
     this.gasCloudsCount = 0;
     this.blackHolesCount = 0;
+    this.observableFinaleShown = false;
     return true;
   }
 
@@ -482,21 +489,21 @@ export class GameState {
       act3: {
         name: 'Act 3: Supernova & Dark Matter',
         stars: '5e12', lifetime: '1e13', dm: '450', st: '0', full: true,
-        hull: 'astrolabe', ships: ['dart', 'crescent', 'lantern', 'manta', 'astrolabe'],
+        hull: 'sovereign', ships: ['dart', 'crescent', 'lantern', 'manta', 'astrolabe', 'valkyrie', 'sovereign'],
         upgrades: { sweep_lens: 9, warp_thrusters: 7, solar_probe: 8, dyson_harvester: 7, von_neumann: 6, stellar_nursery: 5 },
         pos: { x: 1850, y: -2350 }
       },
       act4: {
         name: 'Act 4: Singularity & Spacetime',
         stars: '5e18', lifetime: '1e19', dm: '8e4', st: '250', full: true,
-        hull: 'astrolabe', ships: ['dart', 'crescent', 'lantern', 'manta', 'astrolabe'],
+        hull: 'weaver', ships: ['dart', 'crescent', 'lantern', 'manta', 'astrolabe', 'valkyrie', 'sovereign', 'leviathan', 'weaver'],
         upgrades: { sweep_lens: 11, warp_thrusters: 9, solar_probe: 10, dyson_harvester: 9, von_neumann: 9, black_hole_forge: 6, warp_conduit: 5 },
         pos: { x: -2600, y: -3300 }
       },
       act5: {
         name: 'Act 5: Observable Horizon (Big Bang Ready)',
         stars: '8e22', lifetime: '8.2e22', dm: '5e7', st: '1.5e5', full: true,
-        hull: 'astrolabe', ships: ['dart', 'crescent', 'lantern', 'manta', 'astrolabe'],
+        hull: 'singularity_ark', ships: ['dart', 'crescent', 'lantern', 'manta', 'astrolabe', 'valkyrie', 'sovereign', 'leviathan', 'weaver', 'singularity_ark'],
         upgrades: { sweep_lens: 12, warp_thrusters: 10, solar_probe: 10, dyson_harvester: 10, von_neumann: 12, horizon_vault: 8 },
         pos: { x: 3400, y: 2600 }
       }

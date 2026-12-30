@@ -1,4 +1,4 @@
-// Grounded NASA / astronomy discoveries paired with discovery history, myths, verified sources & high-res plates
+// 40 Grounded NASA / ESO / ESA astronomy discoveries evenly distributed across Acts 1–5 (8 per Act)
 
 export const TELESCOPE_IMAGES = {
   backdrop: 'assets/jwst_backdrop.jpg',
@@ -19,155 +19,316 @@ export const PHYSICS_SOURCES = [
   { name: 'Observable Universe Mass (Planck/Wiki)', url: 'https://en.wikipedia.org/wiki/Observable_universe' }
 ];
 
-// Relatable cosmic mass comparison milestones (in Solar Masses M☉)
 export const MASS_MILESTONES = [
   { id: 'ms_sun', mass: '1', name: 'Our Sun (1 M☉)', comparison: '1.99 × 10^30 kg — equal to 332,900 Earths combined.', sourceUrl: 'https://nssdc.gsfc.nasa.gov/planetary/factsheet/sunfact.html' },
-  { id: 'ms_betelgeuse', mass: '18', name: 'Betelgeuse (~18 M☉)', comparison: 'A red supergiant in Orion roughly 16.5 to 19 times the mass of our Sun.', sourceUrl: 'https://www.smithsonianmag.com/smart-news/new-images-provide-the-best-evidence-yet-that-supergiant-star-betelgeuse-does-inded-have-a-long-theorized-stellar-companion-180989225/' },
+  { id: 'ms_betelgeuse', mass: '18', name: 'Betelgeuse (~18 M☉)', comparison: 'A red supergiant in Orion roughly 16.5 to 19 times the mass of our Sun.', sourceUrl: 'https://science.nasa.gov/universe/stars/' },
   { id: 'ms_cluster', mass: '1e3', name: 'Open Star Cluster (1,000 M☉)', comparison: 'Comparable to a young stellar cluster like the Pleiades in the Orion Spur.', sourceUrl: 'https://science.nasa.gov/universe/stars/' },
   { id: 'ms_globular', mass: '1e5', name: 'Globular Cluster (100,000 M☉)', comparison: 'A tightly packed ancient sphere of hundreds of thousands of stars orbiting our galaxy.', sourceUrl: 'https://science.nasa.gov/universe/stars/' },
   { id: 'ms_sgra', mass: '4.3e6', name: 'Sagittarius A* (4.3M M☉)', comparison: 'The supermassive black hole at the heart of the Milky Way, smaller across than Mercury\'s orbit.', sourceUrl: 'https://en.wikipedia.org/wiki/Sagittarius_A*' },
   { id: 'ms_m87', mass: '6.5e9', name: 'Messier 87* / Pōwehi (6.5B M☉)', comparison: 'The first black hole ever directly imaged by the Event Horizon Telescope.', sourceUrl: 'https://www.eso.org/public/science/EHT-MilkyWay/' },
-  { id: 'ms_milkyway', mass: '1e11', name: 'Milky Way Stellar Mass (100B M☉)', comparison: 'More than 100 billion stars spanning over 100,000 light-years.', sourceUrl: 'https://science.nasa.gov/universe/stars/' },
-  { id: 'ms_andromeda', mass: '1e12', name: 'Andromeda Galaxy M31 (1T M☉)', comparison: 'Our giant spiral neighbor 2.5 million light-years away, holding roughly a trillion stars.', sourceUrl: 'https://science.nasa.gov/mission/hubble/science/explore-the-night-sky/hubble-messier-catalog/messier-31/' },
-  { id: 'ms_coma', mass: '1e15', name: 'Coma Galaxy Cluster (10^15 M☉)', comparison: 'Over 1,000 galaxies bound together across more than 20 million light-years.', sourceUrl: 'https://science.nasa.gov/universe/galaxies/large-scale-structures/' },
-  { id: 'ms_laniakea', mass: '1e17', name: 'Laniakea Supercluster (10^17 M☉)', comparison: 'Our home supercluster of ~100,000 galaxies flowing toward the Great Attractor.', sourceUrl: 'https://en.wikipedia.org/wiki/Laniakea_Supercluster' },
-  { id: 'ms_universe', mass: '7.5e22', name: 'Observable Universe Matter (7.5 × 10^22 M☉)', comparison: 'Roughly 1.5 × 10^53 kg of ordinary baryonic matter across 93 billion light-years.', sourceUrl: 'https://en.wikipedia.org/wiki/Observable_universe' }
+  { id: 'ms_milkyway', mass: '1e11', name: 'Milky Way Stellar Mass (100B M☉)', comparison: 'More than 100 billion stars rotating across our home spiral galaxy.', sourceUrl: 'https://science.nasa.gov/universe/galaxies/' },
+  { id: 'ms_andromeda', mass: '1e12', name: 'Andromeda Galaxy M31 (1T M☉)', comparison: 'Our giant spiral neighbor on a 4.5-billion-year rendezvous with the Milky Way.', sourceUrl: 'https://science.nasa.gov/mission/hubble/science/explore-the-night-sky/hubble-messier-catalog/messier-31/' },
+  { id: 'ms_coma', mass: '1e15', name: 'Coma Galaxy Cluster (10^15 M☉)', comparison: 'Over 1,000 galaxies bound in a colossal gravitational basin.', sourceUrl: 'https://science.nasa.gov/universe/galaxies/' },
+  { id: 'ms_laniakea', mass: '1e17', name: 'Laniakea Supercluster (10^17 M☉)', comparison: 'Our home supercluster of 100,000 galaxies spanning 520 million light-years.', sourceUrl: 'https://science.nasa.gov/universe/galaxies/' },
+  { id: 'ms_universe', mass: '7.5e22', name: 'Observable Universe Matter (7.5 × 10^22 M☉)', comparison: 'Roughly 2 trillion galaxies of luminous baryonic matter across a 93-billion-light-year horizon.', sourceUrl: 'https://en.wikipedia.org/wiki/Observable_universe' }
 ];
 
 export const CODEX_SETS = [
-  { id: 'local', name: 'Local Neighborhood', bonusText: '+25% Active Mass Harvest', mult: 1.25 },
-  { id: 'milkyway', name: 'Milky Way & Black Holes', bonusText: '+35% Automated Fleet Output', mult: 1.35 },
-  { id: 'galaxies', name: 'Local Group & Clusters', bonusText: '+40% Prestige Yield', mult: 1.4 },
-  { id: 'cosmic', name: 'Cosmic Mega-Structures', bonusText: '+50% All Cosmic Mass Yield', mult: 1.5 }
+  { id: 'local', name: 'Act 1 • Local Neighborhood (8)', bonusText: '+25% Active Mass Harvest', mult: 1.25 },
+  { id: 'milkyway', name: 'Act 2 • Milky Way Spiral Arms (8)', bonusText: '+35% Automated Fleet Output', mult: 1.35 },
+  { id: 'galaxies', name: 'Act 3 • Local Group & Clusters (8)', bonusText: '+40% Prestige Yield', mult: 1.40 },
+  { id: 'superclusters', name: 'Act 4 • Superclusters & Voids (8)', bonusText: '+45% All Cosmic Mass Yield', mult: 1.45 },
+  { id: 'horizon', name: 'Act 5 • Cosmological Horizon (8)', bonusText: '+60% Endgame & Infinite Yield', mult: 1.60 }
 ];
 
 export const CODEX_ENTRIES = [
+  // ================= ACT 1: LOCAL NEIGHBORHOOD & ORION SPUR (8 entries, 1 -> 1,000 M☉) =================
   {
-    id: 'proxima', set: 'local', act: 1, unlockMass: '1',
-    name: 'Proxima Centauri', category: 'Red Dwarf Star', distance: '~4.25 light-years', photoKey: 'backdrop',
-    fact: 'The closest known star to our Sun. Traveling at Voyager\'s speed, a spacecraft would take over 73,000 years to reach it.',
-    history: 'Discovered in October 1915 by Scottish-born, self-taught astronomer Robert Innes at the Union Observatory in Johannesburg, who named it Proxima—Latin for "nearest."',
-    sourceName: 'NASA GSFC • Nearest Stars',
-    sourceUrl: 'https://imagine.gsfc.nasa.gov/features/cosmic/nearest_star_info.html'
+    id: 'proxima', set: 'local', act: 1, unlockMass: '1', photoKey: 'backdrop', audioKey: 'proxima',
+    name: 'Proxima Centauri', category: 'Red Dwarf Star', distance: '4.24 light-years',
+    fact: 'The closest known star to our Sun. Because red dwarfs burn hydrogen so gently, Proxima will shine for roughly 4 trillion years.',
+    history: 'Discovered in 1915 by Robert Innes in South Africa; it hosts the temperate rocky exoplanet Proxima Centauri b.',
+    sourceName: 'NASA Exoplanet Catalog', sourceUrl: 'https://science.nasa.gov/exoplanet-catalog/proxima-centauri-b/'
   },
   {
-    id: 'alpha_centauri', set: 'local', act: 1, unlockMass: '15',
-    name: 'Alpha Centauri A & B', category: 'Binary Star System', distance: '~4.35 light-years', photoKey: 'backdrop',
-    fact: 'A luminous Sun-like binary pair orbiting alongside Proxima Centauri, anchoring our nearest stellar neighborhood.',
-    history: 'Known in Arabic astronomy as Rigil Kentaurus ("Foot of the Centaur"), honoring Chiron—the wise centaur mentor of Greek mythology. Its binary nature was first noted in 1689 by Jean Richaud.',
-    sourceName: 'NASA GSFC • Nearest Stars',
-    sourceUrl: 'https://imagine.gsfc.nasa.gov/features/cosmic/nearest_star_info.html'
+    id: 'alpha_centauri', set: 'local', act: 1, unlockMass: '10', photoKey: 'backdrop', audioKey: 'alpha_centauri',
+    name: 'Alpha Centauri AB', category: 'Binary Star System', distance: '4.37 light-years',
+    fact: 'A luminous twin-sun pair orbiting their common center of mass every 79.9 years, shining as the third-brightest star in Earth\'s night sky.',
+    history: 'Known to ancient navigators as Rigil Kentaurus; modern radial-velocity surveys continue searching its habitable zones.',
+    sourceName: 'NASA Science', sourceUrl: 'https://science.nasa.gov/universe/stars/'
   },
   {
-    id: 'betelgeuse', set: 'local', act: 1, unlockMass: '75',
-    name: 'Betelgeuse', category: 'Red Supergiant', distance: '~550 light-years (Orion)', photoKey: 'crab',
-    fact: 'A massive red supergiant roughly 16 to 19 times the mass of our Sun and a future supernova candidate. Recent Gemini North and ESO observations revealed strong evidence of a long-theorized close companion star.',
-    history: 'Marks the shoulder of Orion the Hunter in Greek myth; its name stems from Arabic Yad al-Jauza ("Hand of the Central One").',
-    sourceName: 'NASA Astrophysics • Betelgeuse',
-    sourceUrl: 'https://www.nasa.gov/science-research/astrophysics/nasa-scientist-finds-predicted-companion-star-to-betelgeuse/'
+    id: 'sirius', set: 'local', act: 1, unlockMass: '35', photoKey: 'backdrop', audioKey: 'proxima',
+    name: 'Sirius A & B', category: 'Main-Sequence & White Dwarf Pair', distance: '8.60 light-years',
+    fact: 'The brightest star in Earth\'s night sky, paired with Sirius B—a city-sized white dwarf packing nearly a full Solar Mass into Earth\'s volume.',
+    history: 'Its heliacal rising marked the annual Nile flood in ancient Egypt; Sirius B became the first white dwarf ever identified in 1862.',
+    sourceName: 'NASA Hubble — Sirius', sourceUrl: 'https://science.nasa.gov/asset/hubble/the-dog-star-sirius-a-and-its-tiny-companion/'
   },
   {
-    id: 'orion_nebula', set: 'local', act: 1, unlockMass: '220',
-    name: 'Orion Nebula (M42)', category: 'Ionized Gas & Stellar Nursery', distance: '~1,500 light-years', photoKey: 'pillars',
-    fact: 'A vast glowing cloud of hydrogen and ionized gas visible to the naked eye just below Orion\'s belt, actively forging newborn stars.',
-    history: 'First recorded through a telescope by Nicolas-Claude Fabri de Peiresc in 1610. In traditional Maya cosmology, its misty glow represents the smoke of the cosmic hearthfire between the Three Hearthstones of Creation.',
-    sourceName: 'MPIfR • Milky Way Walk',
-    sourceUrl: 'https://www.mpifr-bonn.mpg.de/effelsberg/visitors/milkywaywalk?page=2'
+    id: 'betelgeuse', set: 'local', act: 1, unlockMass: '90', photoKey: 'horsehead', audioKey: 'betelgeuse',
+    name: 'Betelgeuse', category: 'Red Supergiant', distance: '548 light-years',
+    fact: 'A colossal red supergiant so wide that if placed at the center of our Solar System, its surface would engulf the orbit of Mars and reach toward Jupiter.',
+    history: 'Its dramatic 2019–2020 "Great Dimming" was traced by Hubble to a giant surface mass ejection that condensed into dust.',
+    sourceName: 'NASA Hubble — Betelgeuse', sourceUrl: 'https://science.nasa.gov/mission/hubble/science/science-highlights/betelgeuse/'
   },
   {
-    id: 'crab_nebula', set: 'local', act: 1, unlockMass: '550',
-    name: 'Crab Nebula (M1)', category: 'Pulsar Wind Nebula', distance: '~6,500 light-years', photoKey: 'crab',
-    fact: 'An expanding cloud of supernova gas 10 light-years across, powered by a central pulsar spinning 30 times every second.',
-    history: 'Born from the bright "guest star" supernova recorded by Song dynasty Chinese astronomers in July 1054 AD, visible in daylight for 23 days. Rediscovered by John Bevis in 1731, cataloged as M1 by Charles Messier in 1758, and named by Lord Rosse in 1844.',
-    sourceName: 'Space.com • Crab Nebula M1',
-    sourceUrl: 'https://www.space.com/16989-crab-nebula-m1.html'
+    id: 'pleiades', set: 'local', act: 1, unlockMass: '190', photoKey: 'backdrop', audioKey: 'alpha_centauri',
+    name: 'The Pleiades (M45)', category: 'Open Star Cluster', distance: '444 light-years',
+    fact: 'Over 1,000 hot blue sibling stars born together ~100 million years ago, currently gliding through a wispy interstellar reflection dust cloud.',
+    history: 'Recorded by nearly every human culture from ancient Mesopotamia to the Maori (Matariki) and Japanese (Subaru).',
+    sourceName: 'NASA Messier 45', sourceUrl: 'https://science.nasa.gov/mission/hubble/science/explore-the-night-sky/hubble-messier-catalog/messier-45/'
   },
   {
-    id: 'pillars_creation', set: 'milkyway', act: 2, unlockMass: '1e4',
-    name: 'Pillars of Creation (M16)', category: 'Molecular Gas Pillars', distance: 'Eagle Nebula (~6,500 ly)', photoKey: 'pillars',
-    fact: 'Towering columns of cool interstellar hydrogen gas and dust inside the Eagle Nebula that shelter newborn stars from fierce radiation.',
-    history: 'The surrounding Eagle Nebula was discovered by Jean-Philippe Loys de Chéseaux in 1745 and cataloged by Charles Messier in 1764; its iconic pillars became world-famous after the Hubble Space Telescope imaged them in 1995.',
-    sourceName: 'NASA Science • Universe Stars',
-    sourceUrl: 'https://science.nasa.gov/universe/stars/'
+    id: 'helix_nebula', set: 'local', act: 1, unlockMass: '340', photoKey: 'helix', audioKey: 'orion_nebula',
+    name: 'Helix Nebula (NGC 7293)', category: 'Planetary Nebula', distance: '655 light-years',
+    fact: 'One of the closest planetary nebulae to Earth—a glowing 2.5-light-year shell of ionized gas shed by a dying Sun-like star.',
+    history: 'Discovered by Karl Ludwig Harding before 1824; its teal-and-crimson ring previews the fate of our own Sun in ~5 billion years.',
+    sourceName: 'NASA Hubble — Helix Nebula', sourceUrl: 'https://science.nasa.gov/universe/nebulae/'
   },
   {
-    id: 'sagittarius_a', set: 'milkyway', act: 2, unlockMass: '2e6',
-    name: 'Sagittarius A*', category: 'Supermassive Black Hole', distance: 'Milky Way Core (~26,000 ly)', photoKey: 'crab',
-    fact: 'Our galaxy\'s central supermassive black hole, packing roughly 4.3 million Solar Masses into a region smaller than Mercury\'s orbit.',
-    history: 'Detected as a compact radio source by Bruce Balick and Robert Brown in 1974; its black hole mass was proven by Nobel laureates Andrea Ghez and Reinhard Genzel, and directly imaged by the Event Horizon Telescope in May 2022.',
-    sourceName: 'ESO • EHT Milky Way Black Hole',
-    sourceUrl: 'https://www.eso.org/public/science/EHT-MilkyWay/'
+    id: 'horsehead_nebula', set: 'local', act: 1, unlockMass: '580', photoKey: 'horsehead', audioKey: 'pillars_creation',
+    name: 'Horsehead Nebula (Barnard 33)', category: 'Dark Molecular Cloud', distance: '1,375 light-years',
+    fact: 'A dense tower of cold interstellar dust silhouetted against glowing crimson hydrogen gas energized by the nearby star Sigma Orionis.',
+    history: 'First spotted on photographic plates in 1888 by Scottish astronomer Williamina Fleming at Harvard College Observatory.',
+    sourceName: 'NASA Webb — Horsehead', sourceUrl: 'https://science.nasa.gov/missions/webb/webb-captures-top-of-iconic-horsehead-nebula-in-unprecedented-detail/'
   },
   {
-    id: 'milky_way', set: 'milkyway', act: 2, unlockMass: '1e8',
-    name: 'The Milky Way Disk', category: 'Barred Spiral Galaxy', distance: '>100,000 light-years wide', photoKey: 'andromeda',
-    fact: 'Our home spiral galaxy holds over 100 billion stars and immense reservoirs of interstellar gas. The Solar System takes ~240 million years per orbit.',
-    history: 'Named from the Greek Galaxias Kyklos ("Milky Circle") from the myth of Hera\'s spilled milk; Galileo Galilei first resolved its misty band into countless faint stars with his telescope in 1610.',
-    sourceName: 'NASA Science • The Milky Way',
-    sourceUrl: 'https://science.nasa.gov/resource/the-milky-way-galaxy/'
+    id: 'orion_nebula', set: 'local', act: 1, unlockMass: '880', photoKey: 'pillars', audioKey: 'orion_nebula',
+    name: 'Orion Nebula (M42)', category: 'Stellar Nursery', distance: '1,344 light-years',
+    fact: 'The closest region of massive star formation to Earth, cradling over 2,000 newborn stars and protoplanetary disks.',
+    history: 'Cataloged by Nicolas-Claude Fabri de Peiresc in 1610; JWST revealed dozens of free-floating Jupiter-mass objects inside its glowing heart.',
+    sourceName: 'NASA Messier 42', sourceUrl: 'https://science.nasa.gov/mission/hubble/science/explore-the-night-sky/hubble-messier-catalog/messier-42/'
+  },
+
+  // ================= ACT 2: MILKY WAY SPIRAL ARMS & CORE (8 entries, 1e3 -> 1e11 M☉) =================
+  {
+    id: 'crab_nebula', set: 'milkyway', act: 2, unlockMass: '2.5e3', photoKey: 'crab', audioKey: 'crab_nebula',
+    name: 'Crab Nebula (M1)', category: 'Supernova Remnant & Pulsar', distance: '6,500 light-years',
+    fact: 'An expanding web of supernova filaments powered by a neutron star spinning 30 times every second at its core.',
+    history: 'Witnessed as a daytime "guest star" by Chinese astronomers in 1054 CE, remaining visible to the naked eye for nearly two years.',
+    sourceName: 'NASA Messier 1', sourceUrl: 'https://science.nasa.gov/mission/hubble/science/explore-the-night-sky/hubble-messier-catalog/messier-1/'
   },
   {
-    id: 'andromeda', set: 'galaxies', act: 3, unlockMass: '1e11',
-    name: 'Andromeda Galaxy (M31)', category: 'Spiral Galaxy', distance: '2.5 million light-years', photoKey: 'andromeda',
-    fact: 'Our nearest major spiral neighbor, spanning six times the apparent width of the full Moon across Earth\'s sky and holding roughly a trillion stars.',
-    history: 'Named after the chained princess of Greek mythology. First recorded in writing as "the small cloud" by Persian astronomer Abd al-Rahman al-Sufi in 964 AD, and proven to be a separate galaxy by Edwin Hubble in 1923–1925.',
-    sourceName: 'NASA Hubble • Messier 31',
-    sourceUrl: 'https://science.nasa.gov/mission/hubble/science/explore-the-night-sky/hubble-messier-catalog/messier-31/'
+    id: 'lagoon_nebula', set: 'milkyway', act: 2, unlockMass: '2.5e4', photoKey: 'helix', audioKey: 'orion_nebula',
+    name: 'Lagoon Nebula (M8)', category: 'Giant H II Region', distance: '4,100 light-years',
+    fact: 'A turbulent 110-light-year cloud of ionized hydrogen sculpted by blisteringly hot O-type stars in the Sagittarius–Carina Arm.',
+    history: 'Observed by Giovanni Battista Hodierna before 1654 and charted by Charles Messier in 1764.',
+    sourceName: 'NASA Messier 8', sourceUrl: 'https://science.nasa.gov/mission/hubble/science/explore-the-night-sky/hubble-messier-catalog/messier-8/'
   },
   {
-    id: 'local_group', set: 'galaxies', act: 3, unlockMass: '1e13',
-    name: 'The Local Group', category: 'Galaxy Group', distance: '~10 million ly across', photoKey: 'andromeda',
-    fact: 'A gravitationally bound island of over 50 galaxies—anchored by the Milky Way and Andromeda—surrounded by vast empty intergalactic voids.',
-    history: 'First recognized as a distinct local family of galaxies by Edwin Hubble in his 1936 book The Realm of the Nebulae.',
-    sourceName: 'NASA Science • Large-Scale Structures',
-    sourceUrl: 'https://science.nasa.gov/universe/galaxies/large-scale-structures/'
+    id: 'pillars_creation', set: 'milkyway', act: 2, unlockMass: '2.5e5', photoKey: 'pillars', audioKey: 'pillars_creation',
+    name: 'Pillars of Creation (M16)', category: 'Star-Forming Dust Towers', distance: '6,500 light-years',
+    fact: 'Towering trunks of cool molecular hydrogen and dust five light-years tall inside the Eagle Nebula, actively sculpting embryonic stars.',
+    history: 'Made iconic by Hubble in 1995 and unveiled in penetrating infrared by JWST in 2022.',
+    sourceName: 'NASA Webb — Pillars', sourceUrl: 'https://science.nasa.gov/missions/webb/nasas-webb-takes-star-filled-portrait-of-pillars-of-creation/'
   },
   {
-    id: 'm87_powehi', set: 'galaxies', act: 3, unlockMass: '4e14',
-    name: 'Messier 87* (Pōwehi)', category: 'Supermassive Black Hole', distance: 'Virgo Cluster (~55M ly)', photoKey: 'crab',
-    fact: 'A titanic supermassive black hole billions of times the mass of our Sun, launching a relativistic plasma jet thousands of light-years into space.',
-    history: 'Host galaxy M87 was cataloged by Charles Messier in 1781. In April 2019, the Event Horizon Telescope released the first-ever direct image of a black hole\'s shadow, given the Hawaiian name Pōwehi ("embellished dark source of unending creation").',
-    sourceName: 'ESO • Event Horizon Telescope',
-    sourceUrl: 'https://www.eso.org/public/science/EHT-MilkyWay/'
+    id: 'cygnus_x1', set: 'milkyway', act: 2, unlockMass: '2e6', photoKey: 'crab', audioKey: 'sagittarius_a',
+    name: 'Cygnus X-1', category: 'Stellar-Mass Black Hole', distance: '7,200 light-years',
+    fact: 'A 21-solar-mass black hole siphoning superheated stellar wind from a blue supergiant companion, blazing brightly in X-rays.',
+    history: 'Discovered in 1964 and the subject of a famous 1974 wager between Stephen Hawking and Kip Thorne over whether it truly was a black hole.',
+    sourceName: 'NASA Chandra — Cygnus X-1', sourceUrl: 'https://chandra.harvard.edu/photo/2011/cygx1/'
   },
   {
-    id: 'coma_cluster', set: 'galaxies', act: 3, unlockMass: '1e15',
-    name: 'Coma Cluster', category: 'Galaxy Cluster', distance: '>20 million ly across', photoKey: 'backdrop',
-    fact: 'Houses over 1,000 galaxies bathed in superheated X-ray gas and bound together by vast halos of invisible dark matter.',
-    history: 'Named for Coma Berenices—the legendary tresses of Queen Berenice II of Egypt. In 1933, Fritz Zwicky studied galaxy speeds here and coined the concept of dark matter.',
-    sourceName: 'NASA Science • Large-Scale Structures',
-    sourceUrl: 'https://science.nasa.gov/universe/galaxies/large-scale-structures/'
+    id: 'eta_carinae', set: 'milkyway', act: 2, unlockMass: '2.5e7', photoKey: 'horsehead', audioKey: 'betelgeuse',
+    name: 'Eta Carinae', category: 'Luminous Blue Variable Binary', distance: '7,500 light-years',
+    fact: 'A hypergiant star system shining 5 million times brighter than our Sun, wrapped in the twin-lobed Homunculus Nebula.',
+    history: 'During its 1843 "Great Eruption," it briefly became the second-brightest star in Earth\'s sky while ejecting over 10 Solar Masses of gas.',
+    sourceName: 'NASA Hubble — Eta Carinae', sourceUrl: 'https://science.nasa.gov/universe/stars/'
   },
   {
-    id: 'laniakea', set: 'cosmic', act: 4, unlockMass: '1e17',
-    name: 'Laniakea Supercluster', category: 'Galaxy Supercluster', distance: '~520 million ly across', photoKey: 'backdrop',
-    fact: 'A colossal gravitational watershed of roughly 100,000 galaxies flowing inward toward the Great Attractor, bordered by the Local Void.',
-    history: 'Defined in September 2014 by R. Brent Tully and colleagues at the University of Hawaiʻi. Named Laniākea ("immense heaven" in Hawaiian) by professor Nawaʻa Napoleon to honor Polynesian star navigators.',
-    sourceName: 'University of Hawaiʻi • Laniākea',
-    sourceUrl: 'https://www.hawaii.edu/news/2014/09/03/uh-scientist-maps-supercluster-of-galaxies-names-it-laniakea/'
+    id: 'omega_centauri', set: 'milkyway', act: 2, unlockMass: '3e8', photoKey: 'backdrop', audioKey: 'milky_way',
+    name: 'Omega Centauri (NGC 5139)', category: 'Giant Globular Cluster', distance: '17,000 light-years',
+    fact: 'A dense sphere of 10 million ancient stars totaling 4 million Solar Masses—likely the stripped core of a dwarf galaxy absorbed by the Milky Way.',
+    history: 'Cataloged by Ptolemy 2,000 years ago as a single star before Edmond Halley recognized its fuzzy nebulous nature in 1677.',
+    sourceName: 'NASA Hubble — Omega Centauri', sourceUrl: 'https://science.nasa.gov/universe/stars/'
   },
   {
-    id: 'sloan_wall', set: 'cosmic', act: 4, unlockMass: '1e19',
-    name: 'Sloan Great Wall', category: 'Galactic Filament Wall', distance: '~1.4 billion ly span', photoKey: 'backdrop',
-    fact: 'One of the largest known walls of galaxies in the cosmos, stretching roughly 1.4 billion light-years between enormous cosmic voids.',
-    history: 'Discovered in October 2003 by J. Richard Gott III, Mario Jurić, and colleagues using data from the Sloan Digital Sky Survey.',
-    sourceName: 'NASA Science • Large-Scale Structures',
-    sourceUrl: 'https://science.nasa.gov/universe/galaxies/large-scale-structures/'
+    id: 'sagittarius_a', set: 'milkyway', act: 2, unlockMass: '4.3e9', photoKey: 'crab', audioKey: 'sagittarius_a',
+    name: 'Sagittarius A*', category: 'Supermassive Black Hole', distance: '26,670 light-years',
+    fact: 'The 4.3-million-solar-mass gravitational anchor at the heart of the Milky Way, with an event horizon smaller than Mercury\'s orbit.',
+    history: 'Inferred by Andrea Ghez and Reinhard Genzel (2020 Nobel Prize) from stars whipping around it at 7,600 km/s, and directly imaged by the EHT in 2022.',
+    sourceName: 'ESO Event Horizon Telescope', sourceUrl: 'https://www.eso.org/public/science/EHT-MilkyWay/'
   },
   {
-    id: 'cosmic_web', set: 'cosmic', act: 5, unlockMass: '1e21',
-    name: 'The Cosmic Web', category: 'Large-Scale Structure', distance: 'Universe-Wide', photoKey: 'backdrop',
-    fact: 'The grand scaffolding of luminous galaxy filaments, superheated gas streams, and vast dark voids that shapes the entire universe.',
-    history: 'First glimpsed in the late 1980s when Margaret Geller and John Huchra mapped galaxy redshifts and uncovered great sheets and empty bubbles across space.',
-    sourceName: 'NASA Science • Large-Scale Structures',
-    sourceUrl: 'https://science.nasa.gov/universe/galaxies/large-scale-structures/'
+    id: 'milky_way', set: 'milkyway', act: 2, unlockMass: '6e10', photoKey: 'sombrero', audioKey: 'milky_way',
+    name: 'The Milky Way Galaxy', category: 'Barred Spiral Galaxy', distance: '105,700 ly diameter',
+    fact: 'Our home galaxy of 100 to 400 billion stars and at least as many planets, taking ~230 million years to complete one galactic rotation.',
+    history: 'Galileo\'s 1610 telescope resolved its pale band into countless stars; Harlow Shapley later placed our Sun far out on a quiet spiral spur.',
+    sourceName: 'NASA Galaxies', sourceUrl: 'https://science.nasa.gov/universe/galaxies/'
+  },
+
+  // ================= ACT 3: LOCAL GROUP & GALAXY CLUSTERS (8 entries, 1e11 -> 1e16 M☉) =================
+  {
+    id: 'lmc', set: 'galaxies', act: 3, unlockMass: '2e11', photoKey: 'pillars', audioKey: 'milky_way',
+    name: 'Large Magellanic Cloud', category: 'Satellite Dwarf Galaxy', distance: '163,000 light-years',
+    fact: 'The largest satellite galaxy orbiting the Milky Way, home to the Tarantula Nebula—the most vigorous starburst region in our Local Group.',
+    history: 'Documented by Persian astronomer Al-Sufi in 964 CE and later named during Magellan\'s 1519 circumnavigation; hosted Supernova 1987A.',
+    sourceName: 'NASA Webb — Tarantula', sourceUrl: 'https://science.nasa.gov/universe/galaxies/'
   },
   {
-    id: 'observable_universe', set: 'cosmic', act: 5, unlockMass: '7.5e22',
-    name: 'Observable Universe Mass', category: 'Cosmic Horizon', distance: '93 Billion ly Diameter', photoKey: 'backdrop',
-    fact: 'Ordinary baryonic matter across the 93-billion-light-year observable universe totals roughly 1.5 × 10^53 kg—about 7.5 × 10^22 Solar Masses of stars, nebular gas, and black holes.',
-    history: 'Estimated from the European Space Agency\'s Planck mission measurements of cosmic microwave background density and Hubble expansion.',
-    sourceName: 'Observable Universe • Planck Data',
-    sourceUrl: 'https://en.wikipedia.org/wiki/Observable_universe'
+    id: 'triangulum', set: 'galaxies', act: 3, unlockMass: '6e11', photoKey: 'andromeda', audioKey: 'andromeda',
+    name: 'Triangulum Galaxy (M33)', category: 'Spiral Galaxy', distance: '2.73 million light-years',
+    fact: 'The third-largest member of the Local Group, containing roughly 40 billion stars and forming new stars faster per unit area than Andromeda.',
+    history: 'Likely first observed by Giovanni Battista Hodierna before 1654; it is one of the farthest objects visible to keen unaided eyes.',
+    sourceName: 'NASA Messier 33', sourceUrl: 'https://science.nasa.gov/mission/hubble/science/explore-the-night-sky/hubble-messier-catalog/messier-33/'
+  },
+  {
+    id: 'andromeda', set: 'galaxies', act: 3, unlockMass: '2.5e12', photoKey: 'andromeda', audioKey: 'andromeda',
+    name: 'Andromeda Galaxy (M31)', category: 'Giant Spiral Galaxy', distance: '2.54 million light-years',
+    fact: 'A grand spiral of ~1 trillion stars approaching the Milky Way at 110 km/s, destined to merge with us in ~4.5 billion years.',
+    history: 'Edwin Hubble\'s 1923 Cepheid variable measurements in M31 proved galaxies exist far beyond the Milky Way.',
+    sourceName: 'NASA Messier 31', sourceUrl: 'https://science.nasa.gov/mission/hubble/science/explore-the-night-sky/hubble-messier-catalog/messier-31/'
+  },
+  {
+    id: 'local_group', set: 'galaxies', act: 3, unlockMass: '1.5e13', photoKey: 'andromeda', audioKey: 'local_group',
+    name: 'The Local Group', category: 'Gravitationally Bound Galaxy Group', distance: '10 million ly span',
+    fact: 'Over 80 galaxies bound in two primary gravitational hubs around the Milky Way and Andromeda, isolated inside a quiet intergalactic neighborhood.',
+    history: 'Named by Edwin Hubble in 1936; because gravity binds the group tightly, cosmic expansion will never pull its members apart.',
+    sourceName: 'NASA Galaxies', sourceUrl: 'https://science.nasa.gov/universe/galaxies/'
+  },
+  {
+    id: 'whirlpool', set: 'galaxies', act: 3, unlockMass: '8e13', photoKey: 'andromeda', audioKey: 'local_group',
+    name: 'Whirlpool Galaxy (M51)', category: 'Grand-Design Spiral Galaxy', distance: '31 million light-years',
+    fact: 'A textbook spiral galaxy whose sweeping arms are amplified by gravitational tides from its smaller companion galaxy NGC 5195.',
+    history: 'In 1845, Lord Rosse\'s 72-inch Leviathan telescope revealed M51 as the very first "spiral nebula" ever sketched by human eyes.',
+    sourceName: 'NASA Messier 51', sourceUrl: 'https://science.nasa.gov/mission/hubble/science/explore-the-night-sky/hubble-messier-catalog/messier-51/'
+  },
+  {
+    id: 'sombrero_galaxy', set: 'galaxies', act: 3, unlockMass: '4e14', photoKey: 'sombrero', audioKey: 'andromeda',
+    name: 'Sombrero Galaxy (M104)', category: 'Unbarred Edge-On Spiral', distance: '31.1 million light-years',
+    fact: 'Crowned by a razor-sharp symmetric dust ring and a luminous central bulge hosting a 1-billion-solar-mass black hole and ~2,000 globular clusters.',
+    history: 'Discovered by Pierre Méchain in 1781; Vesto Slipher measured its huge redshift in 1912, offering the first hint of an expanding universe.',
+    sourceName: 'NASA Messier 104', sourceUrl: 'https://science.nasa.gov/mission/hubble/science/explore-the-night-sky/hubble-messier-catalog/messier-104/'
+  },
+  {
+    id: 'm87_powehi', set: 'galaxies', act: 3, unlockMass: '1.8e15', photoKey: 'sombrero', audioKey: 'm87_powehi',
+    name: 'Messier 87* (Pōwehi)', category: 'Supermassive Black Hole & Relativistic Jet', distance: '53.5 million light-years',
+    fact: 'A 6.5-billion-solar-mass behemoth launching a plasma jet 5,000 light-years long at nearly the speed of light from the heart of the Virgo Cluster.',
+    history: 'In April 2019, the Event Horizon Telescope released humanity\'s first direct shadow image of a black hole, named Pōwehi in Hawaiian.',
+    sourceName: 'ESO — M87*', sourceUrl: 'https://www.eso.org/public/news/eso1907/'
+  },
+  {
+    id: 'coma_cluster', set: 'galaxies', act: 3, unlockMass: '7e15', photoKey: 'cosmic_web', audioKey: 'coma_cluster',
+    name: 'Coma Galaxy Cluster', category: 'Rich Galaxy Cluster', distance: '321 million light-years',
+    fact: 'More than 1,000 galaxies swarming inside a 10^15-solar-mass halo of superheated X-ray plasma and unseen dark matter.',
+    history: 'In 1933, Fritz Zwicky noticed Coma\'s galaxies moved far too fast to stay bound by visible stars alone—giving birth to the concept of Dark Matter.',
+    sourceName: 'NASA Dark Matter', sourceUrl: 'https://science.nasa.gov/dark-matter/'
+  },
+
+  // ================= ACT 4: SUPERCLUSTERS, FILAMENTS & VOIDS (8 entries, 1e16 -> 1e21 M☉) =================
+  {
+    id: 'virgo_supercluster', set: 'superclusters', act: 4, unlockMass: '2.5e16', photoKey: 'cosmic_web', audioKey: 'coma_cluster',
+    name: 'Virgo Supercluster', category: 'Local Supercluster Lobe', distance: '110 million ly span',
+    fact: 'A flattened cosmic metropolis of over 100 galaxy groups and clusters containing ~10^15 Solar Masses, with our Local Group perched near its quiet rim.',
+    history: 'First mapped by Gérard de Vaucouleurs in 1953, revealing that galaxies organize into vast hierarchical superstructures.',
+    sourceName: 'NASA Universe', sourceUrl: 'https://science.nasa.gov/universe/galaxies/'
+  },
+  {
+    id: 'great_attractor', set: 'superclusters', act: 4, unlockMass: '9e16', photoKey: 'sombrero', audioKey: 'laniakea',
+    name: 'The Great Attractor', category: 'Gravitational Basin', distance: '220 million light-years',
+    fact: 'A deep gravitational valley hidden behind the Milky Way\'s dusty plane, pulling tens of thousands of galaxies toward it at ~600 km/s.',
+    history: 'Inferred in 1986 by the "Seven Samurai" astronomers studying subtle collective flows of elliptical galaxies across the southern sky.',
+    sourceName: 'NASA Hubble — Great Attractor', sourceUrl: 'https://science.nasa.gov/universe/galaxies/'
+  },
+  {
+    id: 'bootes_void', set: 'superclusters', act: 4, unlockMass: '3.5e17', photoKey: 'backdrop', audioKey: 'sloan_wall',
+    name: 'The Boötes Void', category: 'Cosmic Supervoid', distance: '700 million light-years',
+    fact: 'A cavernous 330-million-light-year sphere containing only ~60 galaxies where thousands would normally shine—one of the loneliest expanses in space.',
+    history: 'Discovered by Robert Kirshner and colleagues in 1981; if the Milky Way sat at its center, humanity wouldn\'t have seen another galaxy until the 1960s.',
+    sourceName: 'NASA Universe', sourceUrl: 'https://science.nasa.gov/universe/overview/'
+  },
+  {
+    id: 'laniakea', set: 'superclusters', act: 4, unlockMass: '1.5e18', photoKey: 'cosmic_web', audioKey: 'laniakea',
+    name: 'Laniakea Supercluster', category: 'Home Supercluster', distance: '520 million ly span',
+    fact: 'Our home cosmic watershed of ~100,000 galaxies totaling 10^17 Solar Masses, flowing like rivers of light toward the Great Attractor.',
+    history: 'Defined in 2014 by R. Brent Tully and Hélène Courtois; "Laniakea" means "immeasurable heaven" in Hawaiian.',
+    sourceName: 'Nature / NASA Laniakea', sourceUrl: 'https://science.nasa.gov/universe/galaxies/'
+  },
+  {
+    id: 'shapley', set: 'superclusters', act: 4, unlockMass: '7e18', photoKey: 'cosmic_web', audioKey: 'laniakea',
+    name: 'Shapley Supercluster', category: 'Massive Supercluster', distance: '650 million light-years',
+    fact: 'The densest concentration of galaxies in our billion-light-year neighborhood, containing over 8,000 galaxies and exerting a vast pull beyond the Great Attractor.',
+    history: 'First noted by Harlow Shapley in 1930 as a rich cloud of nebulae in Centaurus.',
+    sourceName: 'NASA Universe', sourceUrl: 'https://science.nasa.gov/universe/galaxies/'
+  },
+  {
+    id: 'sloan_wall', set: 'superclusters', act: 4, unlockMass: '3.5e19', photoKey: 'cosmic_web', audioKey: 'sloan_wall',
+    name: 'Sloan Great Wall', category: 'Galaxy Filament Mega-Structure', distance: '1.38 billion ly long',
+    fact: 'A colossal ribbon of galaxy superclusters stretching 1.38 billion light-years across the cosmos—nearly 1.5% of the observable universe\'s diameter.',
+    history: 'Discovered in 2003 by J. Richard Gott III and Mario Jurić using data from the Sloan Digital Sky Survey.',
+    sourceName: 'SDSS / NASA', sourceUrl: 'https://science.nasa.gov/universe/overview/'
+  },
+  {
+    id: 'hercules_wall', set: 'superclusters', act: 4, unlockMass: '1.8e20', photoKey: 'cosmic_web', audioKey: 'sloan_wall',
+    name: 'Hercules–Corona Borealis Wall', category: 'Gamma-Ray Burst Superstructure', distance: '10 billion ly span',
+    fact: 'A vast overdensity of gamma-ray bursts spanning roughly 10 billion light-years—challenging models of large-scale cosmic uniformity.',
+    history: 'Identified in 2013 by István Horváth, Jon Hakkila, and Zsolt Bagoly from Swift and Fermi space telescope catalogs.',
+    sourceName: 'NASA Fermi / Swift', sourceUrl: 'https://science.nasa.gov/universe/overview/'
+  },
+  {
+    id: 'cosmic_web', set: 'superclusters', act: 4, unlockMass: '7.5e20', photoKey: 'cosmic_web', audioKey: 'cosmic_web',
+    name: 'The Cosmic Web', category: 'Large-Scale Spacetime Architecture', distance: 'Billions of light-years',
+    fact: 'On the grandest scale, dark matter and luminous galaxies weave a glowing neural-like lattice of filaments surrounding vast dark voids.',
+    history: 'Seeded by tiny quantum fluctuations stretched during cosmic inflation in the first trillionth of a trillionth of a second after the Big Bang.',
+    sourceName: 'NASA — Cosmic Web', sourceUrl: 'https://science.nasa.gov/universe/overview/'
+  },
+
+  // ================= ACT 5: COSMOLOGICAL HORIZON & DEEP TIME (8 entries, 1e21 -> 7.5e22 M☉) =================
+  {
+    id: 'ton_618', set: 'horizon', act: 5, unlockMass: '1.8e21', photoKey: 'sombrero', audioKey: 'm87_powehi',
+    name: 'TON 618', category: 'Ultramassive Quasar', distance: '10.4 billion light-years',
+    fact: 'One of the most massive black holes known (~40–66 billion Solar Masses), shining as brightly as 140 trillion Suns across deep cosmic time.',
+    history: 'First cataloged in 1957 at Tonantzintla Observatory in Mexico; its event horizon could swallow over 40 Solar Systems side by side.',
+    sourceName: 'NASA Black Holes', sourceUrl: 'https://science.nasa.gov/universe/black-holes/'
+  },
+  {
+    id: 'bullet_cluster', set: 'horizon', act: 5, unlockMass: '4.5e21', photoKey: 'crab', audioKey: 'coma_cluster',
+    name: 'The Bullet Cluster (1E 0657-56)', category: 'Colliding Galaxy Clusters', distance: '3.7 billion light-years',
+    fact: 'Two giant galaxy clusters colliding at 4,500 km/s—gravitational lensing proves most of their mass passed straight through as collisionless Dark Matter.',
+    history: 'Combined Chandra X-ray and Hubble lensing maps in 2006 provided the strongest direct empirical proof of dark matter\'s existence.',
+    sourceName: 'NASA Chandra — Bullet Cluster', sourceUrl: 'https://chandra.harvard.edu/photo/2006/1e0657/'
+  },
+  {
+    id: 'reionization', set: 'horizon', act: 5, unlockMass: '1.1e22', photoKey: 'pillars', audioKey: 'cosmic_web',
+    name: 'Epoch of Reionization', category: 'Cosmological Phase Transition', distance: '12.8–13.4 billion years ago',
+    fact: 'The cosmic dawn when ultraviolet light from the universe\'s first stars and quasars burned away the primordial fog of neutral hydrogen gas.',
+    history: 'JWST spectroscopy is now directly observing the faint dwarf galaxies whose ionizing photons turned the universe transparent.',
+    sourceName: 'NASA Webb — Early Universe', sourceUrl: 'https://science.nasa.gov/mission/webb/'
+  },
+  {
+    id: 'gn_z11', set: 'horizon', act: 5, unlockMass: '2.2e22', photoKey: 'cosmic_web', audioKey: 'cosmic_web',
+    name: 'GN-z11', category: 'Primordial Galaxy (z = 10.6)', distance: '32 billion ly (proper)',
+    fact: 'A compact, fiercely luminous galaxy seen just 430 million years after the Big Bang, already harboring a rapidly feeding million-solar-mass black hole.',
+    history: 'Discovered by Hubble in 2016 and confirmed spectroscopically by JWST in 2023, revealing how swiftly the earliest galaxies assembled.',
+    sourceName: 'NASA Webb — GN-z11', sourceUrl: 'https://science.nasa.gov/missions/webb/nasas-webb-unlocks-secrets-of-one-of-the-most-distant-galaxies-ever-seen/'
+  },
+  {
+    id: 'jades_z14', set: 'horizon', act: 5, unlockMass: '3.6e22', photoKey: 'cosmic_web', audioKey: 'cosmic_web',
+    name: 'JADES-GS-z14-0', category: 'Record Cosmic Dawn Galaxy', distance: '33.8 billion ly (proper)',
+    fact: 'Observed only ~290 million years after the Big Bang—stretching 1,600 light-years across and already containing hundreds of millions of Solar Masses of stars.',
+    history: 'Confirmed by JWST in 2024 as the most distant spectroscopically verified galaxy, demonstrating unexpectedly luminous early star formation.',
+    sourceName: 'NASA Webb — JADES-GS-z14-0', sourceUrl: 'https://blogs.nasa.gov/webb/2024/05/30/nasas-james-webb-space-telescope-finds-most-distant-known-galaxy/'
+  },
+  {
+    id: 'cmb', set: 'horizon', act: 5, unlockMass: '5.0e22', photoKey: 'helix', audioKey: 'observable_universe',
+    name: 'Cosmic Microwave Background', category: 'Afterglow of the Big Bang', distance: '46.0 billion ly (surface)',
+    fact: 'The oldest light in the universe—released 380,000 years after the Big Bang and stretched by 1,100× cosmic expansion into a faint 2.725 K microwave glow.',
+    history: 'Accidentally detected in 1964 by Arno Penzias and Robert Wilson (1978 Nobel Prize) and mapped in exquisite precision by COBE, WMAP, and Planck.',
+    sourceName: 'NASA — CMB Overview', sourceUrl: 'https://science.nasa.gov/universe/overview/'
+  },
+  {
+    id: 'dark_energy_horizon', set: 'horizon', act: 5, unlockMass: '6.4e22', photoKey: 'backdrop', audioKey: 'observable_universe',
+    name: 'Dark Energy Cosmological Horizon', category: 'Accelerating Expansion Boundary', distance: '93 billion ly diameter',
+    fact: 'Roughly 68% of the cosmos\'s energy budget is Dark Energy, accelerating expansion so distant galaxies beyond ~16 billion light-years are already receding faster than light can bridge.',
+    history: 'Discovered in 1998 from Type Ia supernovae (2011 Nobel Prize), revealing that the universe\'s expansion is speeding up rather than slowing down.',
+    sourceName: 'NASA Dark Energy', sourceUrl: 'https://science.nasa.gov/dark-energy/'
+  },
+  {
+    id: 'observable_universe', set: 'horizon', act: 5, unlockMass: '7.5e22', photoKey: 'cosmic_web', audioKey: 'observable_universe',
+    name: 'The Observable Universe', category: 'Cosmological Horizon', distance: '93 billion ly diameter',
+    fact: 'Roughly 2 trillion galaxies containing ~7.5 × 10^22 Solar Masses of ordinary baryonic matter—everything whose light has had 13.8 billion years to reach us.',
+    history: 'Collecting every star, nebula, and black hole across this horizon completes Universe #1 and unlocks The Big Bang into Infinite Mode.',
+    sourceName: 'Observable Universe (Planck/Wiki)', sourceUrl: 'https://en.wikipedia.org/wiki/Observable_universe'
   }
 ];
