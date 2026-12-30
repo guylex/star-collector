@@ -1,9 +1,19 @@
 import { BigNum } from './bignum.js';
-import { CODEX_ENTRIES, CODEX_SETS } from '../data/codex.js';
+import { CODEX_ENTRIES, CODEX_SETS, MASS_MILESTONES } from '../data/codex.js';
 import { ACTS, UPGRADES, SHIP_HULLS, COSMOLOGICAL_RULES, PRIMORDIAL_UPGRADES } from '../data/upgrades.js';
 
 const AUTOSAVE_KEY = 'star_collector_save_v1';
 const NAMED_SAVES_KEY = 'star_collector_named_saves_v1';
+
+// 1 world unit = 18 light-years (matches Sol distance scale)
+export const LY_PER_WORLD_UNIT = 18;
+const KM_PER_LY = 9.4607e12;
+const AU_PER_LY = 63241.077;
+const VOYAGER_KM_PER_YEAR = 17.0 * 31557600; // 17.0 km/s (NASA Voyager 1)
+const JET_KM_PER_YEAR = 900 * 8766;         // 900 km/h commercial jet
+const SOLAR_MASS_KG = 1.9884e30;            // NASA Sun Fact Sheet
+const EARTHS_PER_SOLAR_MASS = 332900;       // NASA Sun/Earth ratio
+const SCHWARZSCHILD_KM_PER_SOLAR = 2.953;   // 2GM/c^2 for 1 M☉
 
 export class GameState {
   constructor() {
@@ -12,7 +22,6 @@ export class GameState {
 
   resetAll(clearStorage = true) {
     this.saveName = 'Autosave Journey';
-    // Primary cosmic currency: Solar Masses (M☉)
     this.stars = new BigNum(0, 0);
     this.lifetimeStars = new BigNum(0, 0);
     this.runStars = new BigNum(0, 0);
@@ -30,13 +39,16 @@ export class GameState {
     this.upgradeLevels = {};
     this.discoveredIds = [];
     this.narratedCodexIds = [];
+    this.reachedMilestones = [];
 
-    // Persistent Universe Object Tracking (collected objects disappear forever until Big Bang)
     this.collectedStarIds = new Set();
     this.regionCounts = {};
     this.physicalStarsCount = 0;
     this.gasCloudsCount = 0;
     this.blackHolesCount = 0;
+
+    // Cumulative travel physics telemetry
+    this.distanceTraveledWorld = 0;
 
     // Ship Hull Shape Progression
     this.unlockedShips = ['dart'];
@@ -61,19 +73,90 @@ export class GameState {
     return SHIP_HULLS.find((s) => s.id === this.activeShipId) || SHIP_HULLS[0];
   }
 
+  // Unified live vessel stats so speed & pull upgrades are immediately visible
+  getShipStats() {
+    const hull = this.getActiveShip();
+    const thrusterLvl = this.getUpgradeLevel('warp_thrusters');
+    const lensLvl = this.getUpgradeLevel('sweep_lens');
+    const thrusterMult = 1 + thrusterLvl * 0.12;
+    const speedMult = hull.speedMult * thrusterMult;
+    const maxSpeed = 260 * speedMult;
+    const voidSpeed = maxSpeed * 1.25;
+    const accel = 385 * speedMult;
+    const pullRadius = (92 + lensLvl * 6) * hull.pullMult;
+    return {
+      hull,
+      thrusterLvl,
+      lensLvl,
+      speedMult,
+      maxSpeed,
+      voidSpeed,
+      accel,
+      pullRadius,
+      lyPerSecond: maxSpeed * LY_PER_WORLD_UNIT
+    };
+  }
+
+  getPhysicsTelemetry() {
+    const distLy = this.distanceTraveledWorld * LY_PER_WORLD_UNIT;
+    const distKm = distLy * KM_PER_LY;
+    const distAu = distLy * AU_PER_LY;
+    const lightDays = distLy * 365.25;
+    const lightTimeYears = distLy;
+    const voyagerYears = distKm / VOYAGER_KM_PER_YEAR;
+    const jetYears = distKm / JET_KM_PER_YEAR;
+
+    const massKg = this.lifetimeStars.mul(SOLAR_MASS_KG);
+    const equivEarths = this.lifetimeStars.mul(EARTHS_PER_SOLAR_MASS);
+    const schwarzschildKm = this.lifetimeStars.mul(SCHWARZSCHILD_KM_PER_SOLAR);
+
+    let currentMilestone = null;
+    let nextMilestone = MASS_MILESTONES[0];
+    for (const ms of MASS_MILESTONES) {
+      if (this.lifetimeStars.gte(BigNum.from(ms.mass))) {
+        currentMilestone = ms;
+      } else {
+        nextMilestone = ms;
+        break;
+      }
+    }
+    if (currentMilestone === MASS_MILESTONES[MASS_MILESTONES.length - 1]) {
+      nextMilestone = null;
+    }
+
+    return {
+      distLy, distKm, distAu, lightDays,
+      lightTimeYears, voyagerYears, jetYears,
+      massKg, equivEarths, schwarzschildKm,
+      currentMilestone, nextMilestone
+    };
+  }
+
+  checkMassMilestones() {
+    const newlyReached = [];
+    for (const ms of MASS_MILESTONES) {
+      if (this.reachedMilestones.includes(ms.id)) continue;
+      if (this.lifetimeStars.gte(BigNum.from(ms.mass))) {
+        this.reachedMilestones.push(ms.id);
+        newlyReached.push(ms);
+      }
+    }
+    return newlyReached;
+  }
+
   unlockOrEquipShip(id) {
     const hull = SHIP_HULLS.find((s) => s.id === id);
-    if (!hull) return false;
+    if (!hull) return { ok: false };
     if (this.unlockedShips.includes(id)) {
       this.activeShipId = id;
-      return true;
+      return { ok: true, evolved: false, hull };
     }
     const cost = BigNum.from(hull.cost);
-    if (this.stars.lt(cost)) return false;
+    if (this.stars.lt(cost)) return { ok: false };
     this.stars = this.stars.sub(cost);
     this.unlockedShips.push(id);
     this.activeShipId = id;
-    return true;
+    return { ok: true, evolved: true, hull };
   }
 
   markObjectCollected(objId, regionId, kind = 'star') {
@@ -94,7 +177,6 @@ export class GameState {
     return true;
   }
 
-  // Observable Universe ordinary matter mass: 7.5 × 10^22 M☉ (~1.5 × 10^53 kg), scaling ×10^3 per Infinite Cycle
   getUniverseTarget() {
     const exp = 22 + (this.universeCycle - 1) * 3;
     return new BigNum(7.5, exp);
@@ -204,6 +286,7 @@ export class GameState {
       this.stars = BigNum.from(1000);
       this.lifetimeStars = BigNum.from(1000);
     }
+    this.checkMassMilestones();
     return this.checkDiscoveries();
   }
 
@@ -353,11 +436,13 @@ export class GameState {
       upgradeLevels: this.upgradeLevels,
       discoveredIds: this.discoveredIds,
       narratedCodexIds: this.narratedCodexIds,
+      reachedMilestones: this.reachedMilestones,
       collectedStarIds: Array.from(this.collectedStarIds),
       regionCounts: this.regionCounts,
       physicalStarsCount: this.physicalStarsCount,
       gasCloudsCount: this.gasCloudsCount,
       blackHolesCount: this.blackHolesCount,
+      distanceTraveledWorld: this.distanceTraveledWorld,
       unlockedShips: this.unlockedShips,
       activeShipId: this.activeShipId,
       overchargeBank: this.overchargeBank,
@@ -381,11 +466,13 @@ export class GameState {
     this.upgradeLevels = data.upgradeLevels || {};
     this.discoveredIds = Array.isArray(data.discoveredIds) ? data.discoveredIds : [];
     this.narratedCodexIds = Array.isArray(data.narratedCodexIds) ? data.narratedCodexIds : [...this.discoveredIds];
+    this.reachedMilestones = Array.isArray(data.reachedMilestones) ? data.reachedMilestones : [];
     this.collectedStarIds = new Set(Array.isArray(data.collectedStarIds) ? data.collectedStarIds : []);
     this.regionCounts = data.regionCounts || {};
     this.physicalStarsCount = data.physicalStarsCount || this.collectedStarIds.size;
     this.gasCloudsCount = data.gasCloudsCount || 0;
     this.blackHolesCount = data.blackHolesCount || 0;
+    this.distanceTraveledWorld = data.distanceTraveledWorld || 0;
     this.unlockedShips = Array.isArray(data.unlockedShips) && data.unlockedShips.length ? data.unlockedShips : ['dart'];
     this.activeShipId = data.activeShipId || 'dart';
     this.overchargeBank = data.overchargeBank || 0;

@@ -1,5 +1,5 @@
 // 4-Track Lo-Fi Minecraft-inspired generative soundscape + independent chimes
-// + Queued, non-interrupting soothing voice narration with Male/Female alternation
+// + Human-cadence queued voice narration prioritizing Neural/Online/Natural voices with M/F alternation
 
 export const LOFI_TRACKS = [
   {
@@ -68,8 +68,9 @@ export const LOFI_TRACKS = [
   }
 ];
 
-const FEMALE_VOICE_HINTS = /(Natural|Neural|Online|Enhanced|Premium).*(Jenny|Aria|Ava|Emma|Sonia|Libby|Samantha|Serena|Allison|Moira|Karen|Tessa|Victoria|Michelle|Female)|Google US English|Google UK English Female|Samantha|Ava|Aria|Jenny|Emma|Sonia|Serena|Moira|Karen|Zira|Victoria|Allison/i;
-const MALE_VOICE_HINTS = /(Natural|Neural|Online|Enhanced|Premium).*(Guy|Andrew|Brian|Ryan|Christopher|Eric|Steffan|Daniel|Oliver|Arthur|Alex|Male)|Google UK English Male|Daniel|Guy|Andrew|Brian|Ryan|Oliver|Arthur|Alex|David|Mark|Christopher|Thomas/i;
+const FEMALE_HINTS = /(Ava|Aria|Jenny|Emma|Sonia|Libby|Samantha|Serena|Allison|Moira|Karen|Tessa|Michelle|Natasha|Clara|Neerja|Maisie|Google US English|Google UK English Female|Female)/i;
+const MALE_HINTS = /(Andrew|Brian|Guy|Ryan|Christopher|Eric|Steffan|Daniel|Oliver|Arthur|William|Liam|Thomas|Google UK English Male|Male)/i;
+const ROBOTIC_HINTS = /(Compact|eSpeak|Fred|Albert|Bells|Boing|Whisper|Zarvox|Trinoids|Cellos|Bad News|Good News|Bahh|Jester|Organ|Superstar|Ralph|Kathy|Bruce|Junior|Princess|Microsoft David|Microsoft Zira|Microsoft Mark)/i;
 
 export class CosmicAudio {
   constructor() {
@@ -81,6 +82,7 @@ export class CosmicAudio {
     this.collectSfxEnabled = true;
     this.voiceEnabled = true;
     this.voiceMode = 'alternate'; // 'alternate' | 'female' | 'male'
+    this.customVoiceName = 'auto';
     this.nextGender = 'female';
     this.speechQueue = [];
     this.isSpeaking = false;
@@ -92,13 +94,18 @@ export class CosmicAudio {
     this.stepsInTrack = 0;
     this.onTrackChange = null;
     this.onSpeechStateChange = null;
+    this.onVoicesLoaded = null;
 
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       const refresh = () => {
-        try { this.cachedVoices = window.speechSynthesis.getVoices() || []; } catch (_) {}
+        try {
+          this.cachedVoices = window.speechSynthesis.getVoices() || [];
+          if (this.onVoicesLoaded) this.onVoicesLoaded(this.getRankedEnglishVoices());
+        } catch (_) {}
       };
       refresh();
       try { window.speechSynthesis.addEventListener('voiceschanged', refresh); } catch (_) {}
+      setTimeout(refresh, 600);
     }
   }
 
@@ -121,31 +128,55 @@ export class CosmicAudio {
     return this.voiceMode;
   }
 
-  pickSoothingVoice(desiredGender) {
+  setCustomVoice(name) {
+    this.customVoiceName = name || 'auto';
+  }
+
+  _voiceHumanScore(v, desiredGender = null) {
+    let s = 0;
+    const n = v.name || '';
+    if (/en[-_](US|GB|AU|IE|CA)/i.test(v.lang)) s += 12;
+    // Strong preference for modern cloud/neural/enhanced human voices
+    if (/(Natural|Neural|Online|Studio|Wavenet|Siri)/i.test(n)) s += 55;
+    if (/(Enhanced|Premium)/i.test(n)) s += 42;
+    if (/Google/i.test(n)) s += 36;
+    if (v.localService === false) s += 20;
+    if (ROBOTIC_HINTS.test(n)) s -= 65;
+
+    if (desiredGender === 'female') {
+      if (FEMALE_HINTS.test(n)) s += 30;
+      else if (MALE_HINTS.test(n)) s -= 28;
+    } else if (desiredGender === 'male') {
+      if (MALE_HINTS.test(n)) s += 30;
+      else if (FEMALE_HINTS.test(n)) s -= 28;
+    }
+    return s;
+  }
+
+  getRankedEnglishVoices() {
     const voices = (this.cachedVoices && this.cachedVoices.length)
       ? this.cachedVoices
       : (typeof window !== 'undefined' && 'speechSynthesis' in window ? window.speechSynthesis.getVoices() : []);
-    const enVoices = voices.filter((v) => /^en/i.test(v.lang));
-    if (!enVoices.length) return voices[0] || null;
+    const en = voices.filter((v) => /^en/i.test(v.lang) && !/(Bells|Boing|Zarvox|Trinoids|Cellos|Organ|Whisper)/i.test(v.name));
+    return [...en].sort((a, b) => this._voiceHumanScore(b) - this._voiceHumanScore(a));
+  }
 
-    const hint = desiredGender === 'male' ? MALE_VOICE_HINTS : FEMALE_VOICE_HINTS;
-    const otherHint = desiredGender === 'male' ? FEMALE_VOICE_HINTS : MALE_VOICE_HINTS;
-
-    const scoreVoice = (v) => {
-      let s = 0;
-      const n = v.name || '';
-      if (/en[-_](US|GB|AU|IE)/i.test(v.lang)) s += 8;
-      if (/(Natural|Neural|Online|Enhanced|Premium|Wavenet|Studio)/i.test(n)) s += 26;
-      if (/Google/i.test(n)) s += 14;
-      if (/(Samantha|Daniel|Ava|Aria|Guy|Jenny|Andrew|Brian|Emma|Sonia|Oliver|Serena|Moira|Karen)/i.test(n)) s += 12;
-      if (hint.test(n)) s += 30;
-      else if (otherHint.test(n)) s -= 18;
-      if (/(Compact|eSpeak|Fred|Albert|Bells|Boing|Whisper|Zarvox|Trinoids)/i.test(n)) s -= 40;
-      return s;
-    };
-
-    const sorted = [...enVoices].sort((a, b) => scoreVoice(b) - scoreVoice(a));
+  pickHumanVoice(desiredGender) {
+    const enVoices = this.getRankedEnglishVoices();
+    if (!enVoices.length) return null;
+    if (this.customVoiceName && this.customVoiceName !== 'auto') {
+      const exact = enVoices.find((v) => v.name === this.customVoiceName);
+      if (exact) return exact;
+    }
+    const sorted = [...enVoices].sort((a, b) => this._voiceHumanScore(b, desiredGender) - this._voiceHumanScore(a, desiredGender));
     return sorted[0] || enVoices[0];
+  }
+
+  // Natural sentence chunking prevents flat robotic monotone delivery
+  _splitIntoNaturalPhrases(text) {
+    const clean = String(text).replace(/\s+/g, ' ').trim();
+    const parts = clean.match(/[^.!?]+[.!?]*/g) || [clean];
+    return parts.map((p) => p.trim()).filter(Boolean);
   }
 
   // Enqueues narration without cutting off currently playing facts unless interrupt=true
@@ -156,13 +187,24 @@ export class CosmicAudio {
 
     if (interrupt) {
       this.stopSpeech();
-    } else if (this.speechQueue.includes(cleanText)) {
+    } else if (this.speechQueue.some((item) => item.fullText === cleanText)) {
       return;
     }
 
-    this.speechQueue.push(cleanText);
+    const gender = this.voiceMode === 'alternate' ? this.nextGender : this.voiceMode;
+    if (this.voiceMode === 'alternate') {
+      this.nextGender = this.nextGender === 'female' ? 'male' : 'female';
+    }
+
+    this.speechQueue.push({
+      fullText: cleanText,
+      phrases: this._splitIntoNaturalPhrases(cleanText),
+      gender
+    });
     if (!this.isSpeaking) {
       this._drainSpeechQueue();
+    } else if (this.onSpeechStateChange) {
+      this.onSpeechStateChange(true, this.speechQueue.length);
     }
   }
 
@@ -170,38 +212,44 @@ export class CosmicAudio {
     if (this.isSpeaking || !this.speechQueue.length) return;
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
 
-    const nextText = this.speechQueue.shift();
-    const gender = this.voiceMode === 'alternate' ? this.nextGender : this.voiceMode;
-    if (this.voiceMode === 'alternate') {
-      this.nextGender = this.nextGender === 'female' ? 'male' : 'female';
-    }
+    const job = this.speechQueue.shift();
+    const chosenVoice = this.pickHumanVoice(job.gender);
+    this.isSpeaking = true;
+    if (this.onSpeechStateChange) this.onSpeechStateChange(true, this.speechQueue.length);
 
-    try {
-      const utter = new SpeechSynthesisUtterance(nextText);
-      const chosen = this.pickSoothingVoice(gender);
-      if (chosen) utter.voice = chosen;
-      // Calm, realistic, soothing delivery
-      utter.rate = 0.89;
-      utter.pitch = gender === 'male' ? 0.92 : 0.98;
-      utter.volume = 0.88;
-
-      this.isSpeaking = true;
-      if (this.onSpeechStateChange) this.onSpeechStateChange(true, this.speechQueue.length);
-
-      const finish = () => {
+    let phraseIdx = 0;
+    const speakNextPhrase = () => {
+      if (!this.isSpeaking) return;
+      if (phraseIdx >= job.phrases.length) {
         this.isSpeaking = false;
         if (this.onSpeechStateChange) this.onSpeechStateChange(false, this.speechQueue.length);
         if (this.speechQueue.length > 0) {
-          this.speechGapTimer = setTimeout(() => this._drainSpeechQueue(), 520);
+          this.speechGapTimer = setTimeout(() => this._drainSpeechQueue(), 580);
         }
-      };
+        return;
+      }
 
-      utter.onend = finish;
-      utter.onerror = finish;
-      window.speechSynthesis.speak(utter);
-    } catch (_) {
-      this.isSpeaking = false;
-    }
+      const phrase = job.phrases[phraseIdx++];
+      try {
+        const utter = new SpeechSynthesisUtterance(phrase);
+        if (chosenVoice) utter.voice = chosenVoice;
+        // Keep pitch/rate close to 1.0 so neural voices stay warm and human without DSP artifacts
+        utter.rate = 0.96;
+        utter.pitch = job.gender === 'male' ? 0.97 : 1.0;
+        utter.volume = 0.9;
+        utter.onend = () => {
+          this.speechGapTimer = setTimeout(speakNextPhrase, 240);
+        };
+        utter.onerror = () => {
+          this.speechGapTimer = setTimeout(speakNextPhrase, 120);
+        };
+        window.speechSynthesis.speak(utter);
+      } catch (_) {
+        this.isSpeaking = false;
+      }
+    };
+
+    speakNextPhrase();
   }
 
   stopSpeech() {

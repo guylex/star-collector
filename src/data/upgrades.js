@@ -10,15 +10,16 @@ export const ACTS = [
 
 export const SHIP_HULLS = [
   { id: 'dart', name: 'Voyager Dart', cost: '0', pullMult: 1.0, speedMult: 1.0, harvestMult: 1.0, desc: 'Minimalist deep-space diamond probe (Starter Hull).' },
-  { id: 'crescent', name: 'Solar-Sail Crescent', cost: '40', pullMult: 1.2, speedMult: 1.12, harvestMult: 1.15, desc: 'Luminous curved solar wings (+20% pull radius, +12% void cruise speed).' },
-  { id: 'lantern', name: 'Astral Lantern Ring', cost: '250', pullMult: 1.32, speedMult: 1.24, harvestMult: 1.3, desc: 'Floating geometric halo craft (+32% pull radius, +30% mass harvest).' },
-  { id: 'manta', name: 'Nebula Manta', cost: '1.2e3', pullMult: 1.48, speedMult: 1.38, harvestMult: 1.55, desc: 'Sweeping cosmic manta built for nebular gas & void crossings (+55% harvest).' },
-  { id: 'astrolabe', name: 'Celestial Astrolabe', cost: '5e4', pullMult: 1.68, speedMult: 1.55, harvestMult: 2.1, desc: 'Crystalline core with orbiting golden rings (×2.1 active mass & black hole siphon).' }
+  { id: 'crescent', name: 'Solar-Sail Crescent', cost: '40', pullMult: 1.2, speedMult: 1.15, harvestMult: 1.15, desc: 'Luminous curved solar wings (+15% cruise speed, +20% pull radius, +15% harvest).' },
+  { id: 'lantern', name: 'Astral Lantern Ring', cost: '250', pullMult: 1.35, speedMult: 1.3, harvestMult: 1.35, desc: 'Floating geometric halo craft (+30% cruise speed, +35% pull radius, +35% harvest).' },
+  { id: 'manta', name: 'Nebula Manta', cost: '1.2e3', pullMult: 1.5, speedMult: 1.48, harvestMult: 1.6, desc: 'Sweeping cosmic manta with twin plasma wakes (+48% speed, +60% harvest).' },
+  { id: 'astrolabe', name: 'Celestial Astrolabe', cost: '5e4', pullMult: 1.72, speedMult: 1.72, harvestMult: 2.2, desc: 'Crystalline core with orbiting golden rings (+72% speed, ×2.2 active mass siphon).' }
 ];
 
 export const UPGRADES = [
-  { id: 'sweep_lens', act: 1, kind: 'active', name: 'Gravitational Lantern', desc: '+1.5 M☉ per drift harvest & wider gentle attraction aura', baseCost: '5', costScale: 1.32, basePower: '1.5', maxLevel: 25 },
-  { id: 'solar_probe', act: 1, kind: 'auto', name: 'Solar-Sail Companion', desc: 'Peaceful automated glider orbiting your vessel and gathering stellar mass', baseCost: '12', costScale: 1.18, basePower: '0.45', maxLevel: 50 },
+  { id: 'sweep_lens', act: 1, kind: 'active', name: 'Gravitational Lantern', desc: '+1.5 M☉ per harvest & visibly widens your golden attraction aura (+6 px)', baseCost: '5', costScale: 1.32, basePower: '1.5', maxLevel: 25 },
+  { id: 'warp_thrusters', act: 1, kind: 'speed', name: 'Ion-Warp Thrusters', desc: '+12% vessel cruise & void-crossing speed per level + brighter plasma wake', baseCost: '10', costScale: 1.42, basePower: '0.12', maxLevel: 15 },
+  { id: 'solar_probe', act: 1, kind: 'auto', name: 'Solar-Sail Companion', desc: 'Adds a visible orbiting glider gathering stellar mass around your ship', baseCost: '12', costScale: 1.18, basePower: '0.45', maxLevel: 50 },
   { id: 'gas_siphon', act: 1, kind: 'multiplier', name: 'Nebular Gas Scoop', desc: '+35% mass from nebular gas clouds, active gliding & anomalies', baseCost: '40', costScale: 1.62, basePower: '0.35', maxLevel: 15 },
   { id: 'dyson_harvester', act: 1, kind: 'auto', name: 'Dyson Harvester', desc: 'Wraps stars in golden collector rings for steady automated Solar Mass', baseCost: '180', costScale: 1.24, basePower: '4.2', maxLevel: 50 },
   { id: 'von_neumann', act: 2, kind: 'auto', name: 'Von Neumann Fleet', desc: 'Self-replicating probes drifting across spiral arms and inter-arm voids', baseCost: '1.2e3', costScale: 1.22, basePower: '85', maxLevel: 100 },

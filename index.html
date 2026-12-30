@@ -19,14 +19,14 @@
       <div class="title-eyebrow">Observable Universe Incremental</div>
       <h1 class="title-main">Star Collector</h1>
       <p class="title-sub">
-        Drift across the Milky Way's spiral arms, empty cosmic voids, nebular gas clouds, and black holes. Every harvested star, cloud, and singularity disappears forever as you gather the 7.5 × 10<sup>22</sup> M<sub>☉</sub> mass of the observable universe.
+        Drift across the Milky Way's spiral arms, empty cosmic voids, nebular gas clouds, and black holes. Track real relativistic travel physics and cosmic mass milestones as you gather the 7.5 × 10<sup>22</sup> M<sub>☉</sub> mass of the observable universe.
       </p>
       <div class="title-actions">
         <button class="gold" id="enterCosmosBtn">Enter the Cosmos</button>
         <button id="titleLoadBtn">Named Saves</button>
         <button id="titleNewBtn" style="display:none;">New Universe</button>
       </div>
-      <div class="title-footer-note">Headphones recommended • 4 Lo-Fi tracks, soothing alternating voice narration &amp; real cosmic structure</div>
+      <div class="title-footer-note">Headphones recommended • 4 Lo-Fi tracks, human-cadence voice narration &amp; real NASA astrophysics</div>
     </div>
 
     <!-- Always-Visible Live Cosmic Location Indicator -->
@@ -53,6 +53,7 @@
             <span>•</span>
             <span id="goalReadout">0 / 1,000 M☉</span>
           </div>
+          <div class="milestone-line" id="milestoneLine">Next Scale Milestone: Our Sun (1 M☉)</div>
         </div>
         <div class="rate-row">
           <div class="pill" id="playStatePill">Drifting Passive (1.25×)</div>
@@ -66,6 +67,7 @@
         <div class="nav-cluster">
           <button id="openMapBtn" title="Open Mirror-Accurate Cosmic Star Map (M)">Map</button>
           <button id="openUpgradesBtn">Upgrades &amp; Ship</button>
+          <button id="openPhysicsBtn" title="Live Relativistic Travel Physics & Mass Scale Milestones">Physics &amp; Scale</button>
           <button id="openCodexBtn">Codex (<span id="codexCount">0</span>/16)</button>
           <button id="settingsBtn" title="Audio, Voice, Saves & Playtest Settings">⚙ Settings</button>
           <button id="zenBtn" title="Hide UI to simply drift and listen">Zen</button>
@@ -90,7 +92,7 @@
       </div>
 
       <div class="settings-group">
-        <div class="section-label">Soothing Voice Narration</div>
+        <div class="section-label">Human Voice Narration</div>
         <div class="settings-row">
           <button id="voiceBtn">Voice: On</button>
           <button id="stopSpeechBtn" disabled>Stop Voice</button>
@@ -100,6 +102,10 @@
           <button class="seg-btn" data-vmode="female">Female</button>
           <button class="seg-btn" data-vmode="male">Male</button>
         </div>
+        <select id="voiceSelect" class="voice-select" title="Choose a specific natural voice from your device">
+          <option value="auto">Auto (Best Natural Voices)</option>
+        </select>
+        <button id="testVoiceBtn" class="full-btn">Test Narrator Voice</button>
       </div>
 
       <div class="settings-group">
@@ -130,7 +136,7 @@
       <div class="toast-title" id="toastTitle">Proxima Centauri</div>
       <div class="toast-fact" id="toastFact"></div>
       <div class="toast-actions">
-        <button id="toastInspectBtn">Photo &amp; History</button>
+        <button id="toastInspectBtn">Photo &amp; Source</button>
         <button id="toastSpeakBtn">Listen</button>
       </div>
     </div>
@@ -180,9 +186,10 @@
     <aside class="drawer" id="sideDrawer">
       <div class="drawer-header">
         <div class="drawer-tabs">
-          <button class="tab-btn active-tab-pill" data-tab="upgrades">Upgrades</button>
-          <button class="tab-btn" data-tab="prestige">Prestige</button>
+          <button class="tab-btn active-tab-pill" data-tab="upgrades">Ship</button>
+          <button class="tab-btn" data-tab="physics">Physics</button>
           <button class="tab-btn" data-tab="codex">Codex</button>
+          <button class="tab-btn" data-tab="prestige">Prestige</button>
           <button class="tab-btn" data-tab="saves">Saves</button>
         </div>
         <button id="closeDrawerBtn" title="Close drawer">✕</button>
