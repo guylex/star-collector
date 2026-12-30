@@ -3191,6 +3191,8 @@ window.addEventListener('load', () => {
     if (state.triggerBigBang()) {
       bigBangFlash = 1.0;
       audio.playBigBang();
+      updateHUD();
+      saveLiveSession();
       const rule = COSMOLOGICAL_RULES[state.ruleIndex];
       showModal(
         `THE BIG BANG — Universe #${state.universeCycle} Born!`,
