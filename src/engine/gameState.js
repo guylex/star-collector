@@ -54,10 +54,12 @@ export class GameState {
     this.unlockedShips = ['dart'];
     this.activeShipId = 'dart';
 
-    // Incremental Automation & Offline Flight Destination
+    // Incremental Automation, Collector Focus & Offline Flight Destination
     this.autoPilotEnabled = false;
     this.autoBuyEnabled = false;
     this.offlineDestinationId = 'orion_nebula';
+    this.collectorFocusMode = 'escort';
+    this.collectorFocusTarget = { x: 340, y: -210, label: 'Orion Nebula' };
 
     this.resonance = 1.0;
     this.lastActiveTime = Date.now();
@@ -529,6 +531,8 @@ export class GameState {
       autoPilotEnabled: this.autoPilotEnabled,
       autoBuyEnabled: this.autoBuyEnabled,
       offlineDestinationId: this.offlineDestinationId,
+      collectorFocusMode: this.collectorFocusMode,
+      collectorFocusTarget: this.collectorFocusTarget,
       overchargeBank: this.overchargeBank,
       lastSaveTimestamp: this.lastSaveTimestamp
     };
@@ -562,6 +566,10 @@ export class GameState {
     this.autoPilotEnabled = Boolean(data.autoPilotEnabled);
     this.autoBuyEnabled = Boolean(data.autoBuyEnabled);
     this.offlineDestinationId = data.offlineDestinationId || 'orion_nebula';
+    this.collectorFocusMode = data.collectorFocusMode || 'escort';
+    this.collectorFocusTarget = (data.collectorFocusTarget && typeof data.collectorFocusTarget.x === 'number')
+      ? data.collectorFocusTarget
+      : { x: 340, y: -210, label: 'Orion Nebula' };
     this.overchargeBank = data.overchargeBank || 0;
     const elapsedSec = Math.max(0, (Date.now() - (data.lastSaveTimestamp || Date.now())) / 1000);
     if (elapsedSec > 10 && this.getBaseAutoRate().gt(0)) {

@@ -181,7 +181,7 @@
     </div>
 
     <div class="bottom-hint zen-hidden" id="bottomHint">
-      WASD / Click to glide • Scroll or +/- to zoom camera • Press M for Sector Map &amp; Multi-Waypoints
+      WASD / Click to glide • Scroll or +/- zoom • M Map • Z / ⌫ Undo WP • X / Del Clear Route
     </div>
 
     <div class="big-bang-banner" id="bigBangBanner">
@@ -193,9 +193,10 @@
       <div class="toast-title" id="toastTitle">Proxima Centauri</div>
       <div class="toast-fact" id="toastFact"></div>
       <div class="toast-actions">
-        <button id="toastInspectBtn">Photo &amp; Source</button>
+        <button id="toastInspectBtn" class="primary">Read</button>
         <button id="toastSpeakBtn">Listen</button>
       </div>
+      <div class="toast-timer-bar"><div class="toast-timer-fill" id="toastTimerFill"></div></div>
     </div>
 
     <!-- Mirror-Accurate Interactive Star Map Overlay -->
@@ -217,6 +218,7 @@
             <span><i class="dot dot-gas"></i> Nebular Gas</span>
             <span><i class="dot dot-bh"></i> Black Hole</span>
             <span><i class="dot dot-lm"></i> Landmark</span>
+            <span><i class="dot dot-collector"></i> Collectors</span>
           </div>
         </div>
         <div class="map-sidebar">
@@ -231,8 +233,21 @@
             <div class="card-row" style="margin-top:4px;">
               <button id="centerMeBtn" class="primary">Center on Me</button>
               <button id="returnSolBtn">Sol Waypoint</button>
-              <button id="undoWaypointBtn">Undo WP</button>
-              <button id="clearWaypointBtn">Clear Route</button>
+              <button id="undoWaypointBtn" title="Shortcut: Z or Backspace">Undo WP (Z)</button>
+              <button id="clearWaypointBtn" title="Shortcut: X or Delete">Clear Route (X)</button>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-title">Collector Drone Focus</div>
+            <div class="card-sub">Direct non-controlled collectors to a zone and watch them move live on the map.</div>
+            <select id="mapCollectorFocus" class="voice-select" style="margin-top:6px;">
+              <option value="escort">Escort My Ship</option>
+              <option value="nearest_sector">Nearest Uncleared Sector</option>
+              <option value="waypoints">Follow Waypoint Route</option>
+              <option value="custom_zone">Pinned Map Focus Zone</option>
+            </select>
+            <div class="card-row" style="margin-top:6px;">
+              <button id="mapPinCollectorBtn" class="full-btn">📍 Pin Collector Focus on Map</button>
             </div>
           </div>
           <div class="card">

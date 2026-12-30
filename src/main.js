@@ -147,6 +147,9 @@ let bgFade = 1.0;
 let upgradeGlowPulse = 0;
 let autoBuyTimer = 0;
 let activeDroneBeams = [];
+let droneFleet = [];
+let mapPinCollectorMode = false;
+let lastMapLiveRedraw = 0;
 
 function pickBackdropKeyForPos(wx, wy) {
   const reg = getRegionAt(wx, wy);
@@ -363,19 +366,31 @@ function openTelescopeObservation(entry, fromWorld = false) {
   );
 }
 
-function showDiscoveryToast(entry) {
+function showDiscoveryToast(entry, durationMs = 3500, isLandmarkPass = false) {
   lastToastEntry = entry;
   const toast = document.getElementById('discoveryToast');
-  document.getElementById('toastEyebrow').textContent = `Cosmic Discovery • ${entry.category} (${entry.distance})`;
+  document.getElementById('toastEyebrow').textContent = isLandmarkPass
+    ? `Codex Point Passed • ${entry.category} (Click Read within 3.5s)`
+    : `Cosmic Discovery • ${entry.category} (${entry.distance})`;
   document.getElementById('toastTitle').textContent = entry.name;
-  document.getElementById('toastFact').textContent = entry.history ? `${entry.fact} ${entry.history}` : entry.fact;
+  document.getElementById('toastFact').textContent = entry.fact;
   toast.classList.add('show');
   audio.playDiscovery();
   if (audio.voiceEnabled && gameEntered && state.shouldAutoNarrate(entry.id)) {
     audio.playNarration(CODEX_AUDIO[entry.id], false, false);
   }
+  const fill = document.getElementById('toastTimerFill');
+  if (fill) {
+    fill.style.transition = 'none';
+    fill.style.transform = 'scaleX(1)';
+    void fill.offsetWidth;
+    fill.style.transition = `transform ${durationMs}ms linear`;
+    fill.style.transform = 'scaleX(0)';
+  }
   if (toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.classList.remove('show'), 8500);
+  toastTimer = setTimeout(() => {
+    toast.classList.remove('show');
+  }, durationMs);
 }
 
 function spawnStardustBurst(wx, wy, color, count = 9) {
@@ -483,6 +498,13 @@ function renderSidePanel() {
           ${state.autoBuyEnabled ? '⚡ Auto-Buy: ON' : 'Auto-Buy: OFF'}
         </button>
       </div>
+      <div class="section-label" style="margin-top:8px;">Collector Fleet Focus</div>
+      <select id="drawerCollectorFocus" class="voice-select">
+        <option value="escort" ${state.collectorFocusMode === 'escort' ? 'selected' : ''}>Escort My Ship</option>
+        <option value="nearest_sector" ${state.collectorFocusMode === 'nearest_sector' ? 'selected' : ''}>Nearest Uncleared Sector</option>
+        <option value="waypoints" ${state.collectorFocusMode === 'waypoints' ? 'selected' : ''}>Follow Waypoint Route</option>
+        <option value="custom_zone" ${state.collectorFocusMode === 'custom_zone' ? 'selected' : ''}>Pinned Map Focus Zone (${state.collectorFocusTarget?.label || 'Custom'})</option>
+      </select>
     `;
     autoCard.querySelector('#toggleAutoPilotBtn').addEventListener('click', () => {
       audio.unlock();
@@ -497,6 +519,13 @@ function renderSidePanel() {
       state.save();
       renderSidePanel();
       updateHUD();
+    });
+    autoCard.querySelector('#drawerCollectorFocus')?.addEventListener('change', (e) => {
+      state.collectorFocusMode = e.target.value;
+      const mapSel = document.getElementById('mapCollectorFocus');
+      if (mapSel) mapSel.value = state.collectorFocusMode;
+      state.save();
+      if (mapOpen) renderStarMap();
     });
     body.appendChild(autoCard);
 
@@ -1168,6 +1197,59 @@ function renderStarMap() {
       mapCtx.textAlign = 'center';
       mapCtx.fillText(`${idx + 1}`, wp.x, wp.y + 3.5);
     });
+    mapCtx.restore();
+  }
+
+  // Live Non-Controlled Collector Fleet & Collector Focus Zone on Star Map
+  const cFocus = getCollectorFocusAnchor();
+  if (state.collectorFocusMode !== 'escort') {
+    const fp = worldToMap(cFocus.x, cFocus.y);
+    const fPulse = 1 + 0.14 * Math.sin(performance.now() * 0.0045);
+    mapCtx.save();
+    mapCtx.strokeStyle = 'rgba(52, 211, 153, 0.78)';
+    mapCtx.lineWidth = 1.8;
+    mapCtx.setLineDash([5, 4]);
+    mapCtx.beginPath();
+    mapCtx.arc(fp.x, fp.y, 18 * fPulse, 0, Math.PI * 2);
+    mapCtx.stroke();
+    mapCtx.setLineDash([]);
+    mapCtx.fillStyle = 'rgba(16, 185, 129, 0.14)';
+    mapCtx.beginPath();
+    mapCtx.arc(fp.x, fp.y, 18 * fPulse, 0, Math.PI * 2);
+    mapCtx.fill();
+    mapCtx.fillStyle = '#6ee7b7';
+    mapCtx.font = '700 9.5px Inter, sans-serif';
+    mapCtx.textAlign = 'center';
+    mapCtx.fillText(`COLLECTORS: ${cFocus.label || 'Focus Zone'}`, fp.x, fp.y - 22);
+    mapCtx.restore();
+  }
+
+  if (droneFleet.length) {
+    mapCtx.save();
+    for (let i = 0; i < droneFleet.length; i++) {
+      const d = droneFleet[i];
+      const dp = worldToMap(d.x, d.y);
+      if (d.trail.length > 1) {
+        mapCtx.strokeStyle = 'rgba(52, 211, 153, 0.35)';
+        mapCtx.lineWidth = 1;
+        mapCtx.beginPath();
+        d.trail.forEach((pt, idx) => {
+          const tp = worldToMap(pt.x, pt.y);
+          if (idx === 0) mapCtx.moveTo(tp.x, tp.y);
+          else mapCtx.lineTo(tp.x, tp.y);
+        });
+        mapCtx.stroke();
+      }
+      mapCtx.save();
+      mapCtx.translate(dp.x, dp.y);
+      mapCtx.rotate(d.angle);
+      mapCtx.fillStyle = i % 2 === 0 ? '#34d399' : '#fde68a';
+      mapCtx.beginPath();
+      mapCtx.moveTo(4.2, 0); mapCtx.lineTo(-2.8, -2.2); mapCtx.lineTo(-1.4, 0); mapCtx.lineTo(-2.8, 2.2);
+      mapCtx.closePath();
+      mapCtx.fill();
+      mapCtx.restore();
+    }
     mapCtx.restore();
   }
 
@@ -1882,6 +1964,38 @@ function drawEarthIntro(dt) {
   }
 }
 
+function getUncollectedAroundPoint(wx, wy, cellRadius = 2) {
+  const cGx = Math.floor(wx / CELL_SIZE);
+  const cGy = Math.floor(wy / CELL_SIZE);
+  const out = [];
+  for (let gx = cGx - cellRadius; gx <= cGx + cellRadius; gx++) {
+    for (let gy = cGy - cellRadius; gy <= cGy + cellRadius; gy++) {
+      const objs = getObjectsInCell(gx, gy);
+      for (const s of objs.stars) if (!state.collectedStarIds.has(s.id)) out.push({ ...s, _kind: 'star' });
+      for (const g of objs.gas) if (!state.collectedStarIds.has(g.id)) out.push({ ...g, _kind: 'gas' });
+    }
+  }
+  out.sort((a, b) => Math.hypot(a.x - wx, a.y - wy) - Math.hypot(b.x - wx, b.y - wy));
+  return out;
+}
+
+function getCollectorFocusAnchor() {
+  const mode = state.collectorFocusMode || 'escort';
+  if (mode === 'waypoints' && waypoints.length) {
+    return { x: waypoints[0].x, y: waypoints[0].y, label: waypoints[0].label || 'Waypoint Route' };
+  }
+  if (mode === 'custom_zone' && state.collectorFocusTarget && typeof state.collectorFocusTarget.x === 'number') {
+    return state.collectorFocusTarget;
+  }
+  if (mode === 'nearest_sector') {
+    const nearbyObjs = getUncollectedAroundPoint(ship.x, ship.y, 4);
+    if (nearbyObjs.length) {
+      return { x: nearbyObjs[0].x, y: nearbyObjs[0].y, label: 'Nearest Uncleared Sector' };
+    }
+  }
+  return { x: ship.x, y: ship.y, label: 'Escort Ship' };
+}
+
 function updateNavigationAndWorld(dt) {
   if (earthIntro.active) {
     updateEarthIntro(dt);
@@ -2079,8 +2193,80 @@ function updateNavigationAndWorld(dt) {
       if (!state.discoveredIds.includes(lm.entry.id)) state.discoveredIds.push(lm.entry.id);
       const bonus = state.getActivePowerPerStar().mul(10);
       state.addStars(bonus);
-      spawnStardustBurst(lm.x, lm.y, '#fde68a', 20);
-      openTelescopeObservation(lm.entry, true);
+      spawnStardustBurst(lm.x, lm.y, '#fde68a', 18);
+      floaters.push({ x: lm.x, y: lm.y - 18, text: `✦ ${lm.entry.name} (+${bonus.format()} M☉)`, color: '#fde68a', life: 1.8 });
+      showDiscoveryToast(lm.entry, 3500, true);
+    }
+  }
+
+  // Autonomous Non-Controlled Collector Fleet simulation (world-space flight & live harvesting)
+  const desiredDrones = Math.min(24, state.getUpgradeLevel('solar_probe') + state.getUpgradeLevel('dyson_harvester') * 2 + state.getUpgradeLevel('von_neumann') * 2);
+  while (droneFleet.length < desiredDrones) {
+    const idx = droneFleet.length;
+    const a = (idx * Math.PI * 2) / Math.max(1, desiredDrones);
+    droneFleet.push({
+      x: ship.x + Math.cos(a) * 42,
+      y: ship.y + Math.sin(a) * 42,
+      vx: 0, vy: 0, angle: a,
+      ring: 38 + (idx % 3) * 18,
+      speedBias: 0.9 + (idx % 4) * 0.08,
+      phase: idx * 1.17,
+      beamTarget: null,
+      trail: []
+    });
+  }
+  if (droneFleet.length > desiredDrones) droneFleet.length = desiredDrones;
+
+  const focusAnchor = getCollectorFocusAnchor();
+  const focusObjs = getUncollectedAroundPoint(focusAnchor.x, focusAnchor.y, 2);
+  const droneSpeed = Math.max(220, stats.maxSpeed * 1.08);
+  const nowSec = performance.now() * 0.001;
+
+  for (let i = 0; i < droneFleet.length; i++) {
+    const d = droneFleet[i];
+    let tx = focusAnchor.x + Math.cos(nowSec * (0.65 + (i % 3) * 0.2) + d.phase) * (state.collectorFocusMode === 'escort' ? d.ring : d.ring * 2.4);
+    let ty = focusAnchor.y + Math.sin(nowSec * (0.65 + (i % 3) * 0.2) + d.phase) * (state.collectorFocusMode === 'escort' ? d.ring : d.ring * 2.4);
+    d.beamTarget = null;
+
+    if (focusObjs.length) {
+      const cand = focusObjs[i % focusObjs.length];
+      if (cand && !state.collectedStarIds.has(cand.id)) {
+        if (state.collectorFocusMode !== 'escort') {
+          tx = cand.x;
+          ty = cand.y;
+        }
+        const distToCand = Math.hypot(cand.x - d.x, cand.y - d.y);
+        if (distToCand < 145) {
+          d.beamTarget = { x: cand.x, y: cand.y };
+        }
+        // Remote collectors actually harvest objects when they reach them in their focus zone!
+        if (distToCand < 28 && state.collectorFocusMode !== 'escort') {
+          const dReg = getRegionAt(cand.x, cand.y);
+          if (state.markObjectCollected(cand.id, dReg.id, cand._kind || 'star')) {
+            checkCurrentSectorCleared(cand.x, cand.y);
+            const gain = state.getActivePowerPerStar().mul((cand.massMult || 1) * 0.55);
+            const found = state.addStars(gain);
+            found.forEach((entry) => showDiscoveryToast(entry, 3500, false));
+            spawnStardustBurst(cand.x, cand.y, cand.core || cand.tint || '#34d399', 6);
+          }
+        }
+      }
+    }
+
+    const dx = tx - d.x;
+    const dy = ty - d.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const desiredSpd = Math.min(droneSpeed * d.speedBias, dist * 3.8);
+    const dvx = (dx / dist) * desiredSpd;
+    const dvy = (dy / dist) * desiredSpd;
+    d.vx += (dvx - d.vx) * Math.min(1, dt * 4.5);
+    d.vy += (dvy - d.vy) * Math.min(1, dt * 4.5);
+    d.x += d.vx * dt;
+    d.y += d.vy * dt;
+    if (Math.hypot(d.vx, d.vy) > 6) d.angle = Math.atan2(d.vy, d.vx);
+    if (Math.random() < 0.35) {
+      d.trail.push({ x: d.x, y: d.y });
+      if (d.trail.length > 10) d.trail.shift();
     }
   }
 
@@ -2309,37 +2495,31 @@ function drawCosmos(dt) {
     ctx.restore();
   }
 
-  // Active Orbiting Collector Drones with visible golden harvest beams to nearby stars/gas!
-  const companions = Math.min(24, state.getUpgradeLevel('solar_probe') + state.getUpgradeLevel('dyson_harvester') * 2 + state.getUpgradeLevel('von_neumann') * 2);
-  const beamTargets = [...nearby.stars, ...nearby.gas].filter((o) => Math.hypot(o.x - ship.x, o.y - ship.y) < pullRadius * 1.35);
-  for (let i = 0; i < companions; i++) {
-    const a = time * (0.65 + (i % 3) * 0.22) + (i * Math.PI * 2) / Math.max(1, companions);
-    const r = 36 + (i % 3) * 18;
-    const dx = shipSx + Math.cos(a) * r;
-    const dy = shipSy + Math.sin(a) * r;
-    // Draw golden tether beam to a nearby target if available
-    if (beamTargets.length && i < Math.min(6, beamTargets.length)) {
-      const tgt = beamTargets[i % beamTargets.length];
-      const tx = halfW + (tgt.x - cam.x);
-      const ty = halfH + (tgt.y - cam.y);
-      ctx.strokeStyle = i % 2 === 0 ? 'rgba(253, 230, 138, 0.42)' : 'rgba(125, 211, 252, 0.42)';
-      ctx.lineWidth = 1.15;
+  // World-space Non-Controlled Collector Drones with visible harvest beams
+  for (let i = 0; i < droneFleet.length; i++) {
+    const d = droneFleet[i];
+    const dx = halfW + (d.x - cam.x);
+    const dy = halfH + (d.y - cam.y);
+    if (d.beamTarget) {
+      const tx = halfW + (d.beamTarget.x - cam.x);
+      const ty = halfH + (d.beamTarget.y - cam.y);
+      ctx.strokeStyle = i % 2 === 0 ? 'rgba(52, 211, 153, 0.50)' : 'rgba(253, 230, 138, 0.46)';
+      ctx.lineWidth = 1.25;
       ctx.beginPath();
       ctx.moveTo(dx, dy);
       ctx.lineTo(tx, ty);
       ctx.stroke();
     }
-    // Drone glow + triangular glider silhouette
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(125, 211, 252, 0.30)' : 'rgba(253, 230, 138, 0.30)';
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(52, 211, 153, 0.32)' : 'rgba(253, 230, 138, 0.30)';
     ctx.beginPath();
-    ctx.arc(dx, dy, 6, 0, Math.PI * 2);
+    ctx.arc(dx, dy, 6.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.save();
     ctx.translate(dx, dy);
-    ctx.rotate(a + Math.PI / 2);
-    ctx.fillStyle = i % 2 === 0 ? '#bae6fd' : '#fde68a';
+    ctx.rotate(d.angle);
+    ctx.fillStyle = i % 2 === 0 ? '#6ee7b7' : '#fde68a';
     ctx.beginPath();
-    ctx.moveTo(4.5, 0); ctx.lineTo(-3, -2.5); ctx.lineTo(-1.5, 0); ctx.lineTo(-3, 2.5);
+    ctx.moveTo(5, 0); ctx.lineTo(-3.2, -2.8); ctx.lineTo(-1.6, 0); ctx.lineTo(-3.2, 2.8);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
@@ -2501,6 +2681,10 @@ function gameLoop(ts) {
 
   updateNavigationAndWorld(dt);
   drawCosmos(dt);
+  if (mapOpen && performance.now() - lastMapLiveRedraw > 55) {
+    lastMapLiveRedraw = performance.now();
+    renderStarMap();
+  }
 
   uiTimer += dt;
   if (uiTimer >= 0.16) {
@@ -2572,10 +2756,29 @@ window.addEventListener('load', () => {
 
   window.addEventListener('keydown', (e) => {
     keys[e.code] = true;
-    if (gameEntered && e.code === 'KeyM' && document.activeElement.tagName !== 'INPUT') {
+    const tag = document.activeElement?.tagName;
+    const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+    if (!gameEntered || typing) return;
+    if (e.code === 'KeyM') {
       toggleMap();
+    } else if ((e.code === 'KeyZ' || e.code === 'Backspace') && !earthIntro.active) {
+      if (waypoints.length) {
+        e.preventDefault();
+        waypoints.pop();
+        if (mapOpen) renderStarMap();
+        saveLiveSession();
+        floaters.push({ x: ship.x, y: ship.y - 26, text: `↩ Waypoint undone (${waypoints.length} left)`, color: '#7dd3fc', life: 1.5 });
+      }
+    } else if ((e.code === 'KeyX' || e.code === 'Delete') && !earthIntro.active) {
+      if (waypoints.length) {
+        e.preventDefault();
+        waypoints = [];
+        if (mapOpen) renderStarMap();
+        saveLiveSession();
+        floaters.push({ x: ship.x, y: ship.y - 26, text: '✕ All waypoints cleared', color: '#fde68a', life: 1.5 });
+      }
     }
-    if (gameEntered && ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
       audio.unlock();
     }
   });
@@ -2663,6 +2866,23 @@ window.addEventListener('load', () => {
     }
 
     const hintEl = document.querySelector('.map-hint-chip');
+    if (mapPinCollectorMode) {
+      const regHit = getRegionAt(tx, ty);
+      state.collectorFocusMode = 'custom_zone';
+      state.collectorFocusTarget = { x: tx, y: ty, label: regHit.name.split(' (')[0] };
+      state.save();
+      mapPinCollectorMode = false;
+      const pinBtn = document.getElementById('mapPinCollectorBtn');
+      if (pinBtn) {
+        pinBtn.classList.remove('pin-mode-active');
+        pinBtn.textContent = '📍 Pin Collector Focus on Map';
+      }
+      const mapSel = document.getElementById('mapCollectorFocus');
+      if (mapSel) mapSel.value = 'custom_zone';
+      if (hintEl) hintEl.textContent = `Collector focus pinned to ${state.collectorFocusTarget.label} — watch your drones fly there live!`;
+      renderStarMap();
+      return;
+    }
     if (sectorCount === 0) {
       waypoints.push({ x: tx, y: ty, label: 'Cleared / Void Space' });
       if (hintEl) hintEl.textContent = 'Empty or cleared space — click a bright star dot to target uncollected stars';
@@ -2741,7 +2961,11 @@ window.addEventListener('load', () => {
     btn.addEventListener('click', () => { activeTab = btn.dataset.tab; syncTabButtons(); renderSidePanel(); });
   });
 
-  document.getElementById('toastInspectBtn').addEventListener('click', () => { if (lastToastEntry) openTelescopeObservation(lastToastEntry, false); });
+  document.getElementById('toastInspectBtn').addEventListener('click', () => {
+    if (toastTimer) clearTimeout(toastTimer);
+    document.getElementById('discoveryToast')?.classList.remove('show');
+    if (lastToastEntry) openTelescopeObservation(lastToastEntry, false);
+  });
   document.getElementById('toastSpeakBtn').addEventListener('click', () => { if (lastToastEntry) audio.playNarration(CODEX_AUDIO[lastToastEntry.id], true, true); });
 
   document.getElementById('lofiBtn').addEventListener('click', () => {
@@ -2868,6 +3092,33 @@ window.addEventListener('load', () => {
     });
   }
   syncOfflineDestSelects();
+
+  const mapColSel = document.getElementById('mapCollectorFocus');
+  if (mapColSel) {
+    mapColSel.value = state.collectorFocusMode || 'escort';
+    mapColSel.addEventListener('change', () => {
+      state.collectorFocusMode = mapColSel.value;
+      state.save();
+      if (drawerOpen && activeTab === 'upgrades') renderSidePanel();
+      renderStarMap();
+    });
+  }
+  const mapPinBtn = document.getElementById('mapPinCollectorBtn');
+  if (mapPinBtn) {
+    mapPinBtn.addEventListener('click', () => {
+      mapPinCollectorMode = !mapPinCollectorMode;
+      mapPinBtn.classList.toggle('pin-mode-active', mapPinCollectorMode);
+      mapPinBtn.textContent = mapPinCollectorMode
+        ? '✓ Click Anywhere on Map to Pin Collectors'
+        : '📍 Pin Collector Focus on Map';
+      const hintEl = document.querySelector('.map-hint-chip');
+      if (hintEl) {
+        hintEl.textContent = mapPinCollectorMode
+          ? 'Click any sector or star cluster on the map to assign your Collector Drones there'
+          : 'Click map to plot multi-waypoint route • Z undo WP • X clear route';
+      }
+    });
+  }
 
   document.getElementById('layerJumpBtn')?.addEventListener('click', () => {
     audio.unlock();
