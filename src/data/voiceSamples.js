@@ -92,3 +92,21 @@ export const CODEX_AUDIO = {
   "cosmic_web": "assets/voices/codex/codex_15_cosmic_web.mp3",
   "observable_universe": "assets/voices/codex/codex_16_observable_universe.mp3"
 };
+
+export const MUSIC_TRACKS = [
+  {
+    "id": "gravitys_pull",
+    "name": "Gravity's Gentle Pull",
+    "file": "assets/music/track_01_gravitys_pull.mp3"
+  },
+  {
+    "id": "silent_stars",
+    "name": "A Map of Silent Stars",
+    "file": "assets/music/track_02_silent_stars.mp3"
+  },
+  {
+    "id": "interstellar_drift",
+    "name": "Interstellar Drift",
+    "file": "assets/music/track_03_interstellar_drift.mp3"
+  }
+];

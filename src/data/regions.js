@@ -295,3 +295,51 @@ export function getObjectsInCell(gx, gy) {
 export function getStarsInCell(gx, gy) {
   return getObjectsInCell(gx, gy).stars;
 }
+
+export const SECTOR_CELLS = 3;
+export const SECTOR_SIZE = CELL_SIZE * SECTOR_CELLS;
+
+const REGION_PREFIX = {
+  orion_spur: 'OS',
+  perseus_arm: 'PA',
+  sagittarius_arm: 'SA',
+  scutum_arm: 'SC',
+  galactic_core: 'GC',
+  intergalactic_void: 'IV',
+  andromeda_bridge: 'AB',
+  cosmic_web: 'CW'
+};
+
+export function getSectorCoords(wx, wy) {
+  return {
+    sx: Math.floor(wx / SECTOR_SIZE),
+    sy: Math.floor(wy / SECTOR_SIZE)
+  };
+}
+
+export function getSectorStats(sx, sy, collectedSet) {
+  let total = 0;
+  let collected = 0;
+  const startGx = sx * SECTOR_CELLS;
+  const startGy = sy * SECTOR_CELLS;
+  for (let gx = startGx; gx < startGx + SECTOR_CELLS; gx++) {
+    for (let gy = startGy; gy < startGy + SECTOR_CELLS; gy++) {
+      const objs = getObjectsInCell(gx, gy);
+      for (const list of [objs.stars, objs.gas, objs.blackHoles]) {
+        for (const o of list) {
+          total++;
+          if (collectedSet && collectedSet.has(o.id)) collected++;
+        }
+      }
+    }
+  }
+  const cx = (sx + 0.5) * SECTOR_SIZE;
+  const cy = (sy + 0.5) * SECTOR_SIZE;
+  const reg = getRegionAt(cx, cy);
+  const pref = REGION_PREFIX[reg.id] || 'CS';
+  const id = `${sx}:${sy}`;
+  const code = `${pref} ${sx >= 0 ? '+' : ''}${sx},${sy >= 0 ? '+' : ''}${sy}`;
+  const pct = total > 0 ? Math.round((collected / total) * 100) : 100;
+  const cleared = total > 0 && collected >= total;
+  return { id, code, sx, sy, total, collected, pct, cleared, empty: total === 0 };
+}

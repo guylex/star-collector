@@ -1,119 +1,75 @@
-// 4-Track Lo-Fi Minecraft-inspired generative soundscape + independent chimes
-// + Human-cadence queued voice narration prioritizing Neural/Online/Natural voices with M/F alternation
+// CosmicAudio — Pure Studio Web Audio Engine (Lyria Ambient Music + Decoded Studio Human Voices)
+// Zero browser TTS; guaranteed playback via unlocked Web AudioContext
 
-export const LOFI_TRACKS = [
-  {
-    id: 'quiet_orbit',
-    name: 'Quiet Orbit',
-    key: 'D Major',
-    wave: 'sine',
-    overtone: 'triangle',
-    cutoff: 1050,
-    tempoMs: 5600,
-    scale: [293.66, 329.63, 369.99, 440.0, 493.88, 587.33, 659.25],
-    chords: [
-      [146.83, 220.0, 293.66, 369.99],
-      [123.47, 185.0, 246.94, 329.63],
-      [196.0, 246.94, 293.66, 369.99],
-      [164.81, 246.94, 329.63, 369.99]
-    ]
-  },
-  {
-    id: 'nebula_rain',
-    name: 'Nebula Rain',
-    key: 'F Lydian',
-    wave: 'triangle',
-    overtone: 'sine',
-    cutoff: 920,
-    tempoMs: 6200,
-    scale: [349.23, 392.0, 440.0, 493.88, 523.25, 659.25, 783.99],
-    chords: [
-      [174.61, 220.0, 261.63, 329.63],
-      [196.0, 246.94, 293.66, 392.0],
-      [164.81, 196.0, 246.94, 329.63],
-      [146.83, 220.0, 261.63, 349.23]
-    ]
-  },
-  {
-    id: 'pale_blue_drift',
-    name: 'Pale Blue Drift',
-    key: 'C Minor',
-    wave: 'sine',
-    overtone: 'sine',
-    cutoff: 820,
-    tempoMs: 6800,
-    scale: [261.63, 311.13, 349.23, 392.0, 466.16, 523.25, 622.25],
-    chords: [
-      [130.81, 196.0, 233.08, 311.13],
-      [155.56, 233.08, 293.66, 392.0],
-      [174.61, 207.65, 261.63, 349.23],
-      [116.54, 174.61, 233.08, 293.66]
-    ]
-  },
-  {
-    id: 'midnight_voyager',
-    name: 'Midnight Voyager',
-    key: 'A Minor',
-    wave: 'triangle',
-    overtone: 'triangle',
-    cutoff: 980,
-    tempoMs: 5200,
-    scale: [220.0, 261.63, 293.66, 329.63, 392.0, 440.0, 523.25],
-    chords: [
-      [110.0, 164.81, 220.0, 261.63],
-      [130.81, 196.0, 246.94, 329.63],
-      [174.61, 220.0, 261.63, 329.63],
-      [146.83, 220.0, 261.63, 329.63]
-    ]
-  }
+const CHIME_SCALES = [
+  [261.63, 293.66, 329.63, 392.00, 440.00, 523.25],
+  [220.00, 261.63, 293.66, 329.63, 392.00, 440.00],
+  [293.66, 329.63, 392.00, 440.00, 523.25, 587.33]
 ];
 
-const FEMALE_HINTS = /(Ava|Aria|Jenny|Emma|Sonia|Libby|Samantha|Serena|Allison|Moira|Karen|Tessa|Michelle|Natasha|Clara|Neerja|Maisie|Google US English|Google UK English Female|Female)/i;
-const MALE_HINTS = /(Andrew|Brian|Guy|Ryan|Christopher|Eric|Steffan|Daniel|Oliver|Arthur|William|Liam|Thomas|Google UK English Male|Male)/i;
-const ROBOTIC_HINTS = /(Compact|eSpeak|Fred|Albert|Bells|Boing|Whisper|Zarvox|Trinoids|Cellos|Bad News|Good News|Bahh|Jester|Organ|Superstar|Ralph|Kathy|Bruce|Junior|Princess|Microsoft David|Microsoft Zira|Microsoft Mark)/i;
+function dataUriToArrayBuffer(src) {
+  if (src.startsWith('data:')) {
+    const base64 = src.split(',')[1] || '';
+    const bin = atob(base64);
+    const len = bin.length;
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+    return Promise.resolve(bytes.buffer);
+  }
+  return fetch(src).then((r) => r.arrayBuffer());
+}
 
 export class CosmicAudio {
-  constructor() {
+  constructor(musicTracks = []) {
     this.ctx = null;
     this.musicBus = null;
+    this.voiceBus = null;
     this.sfxBus = null;
-    this.delay = null;
+    this.musicTracks = musicTracks;
+    this.trackIndex = 0;
     this.musicEnabled = true;
     this.collectSfxEnabled = true;
     this.voiceEnabled = true;
-    this.voiceMode = 'alternate'; // 'alternate' | 'female' | 'male'
+    this.voiceMode = 'alternate';
     this.customVoiceName = 'auto';
     this.languageCode = 'en-US';
-    this.nextGender = 'female';
     this.speechQueue = [];
     this.isSpeaking = false;
-    this.speechGapTimer = null;
-    this.trackIndex = 0;
-    this.chordIndex = 0;
-    this.stepsInTrack = 0;
-    this.ambientStarted = false;
+    this.currentVoiceSource = null;
+    this.currentFallbackAudio = null;
+    this.currentMusicSource = null;
+    this.bufferCache = new Map();
+    this.musicLoadingToken = 0;
     this.onTrackChange = null;
     this.onSpeechStateChange = null;
-    this.currentAudio = null;
-    this.onVoicesReady = null;
+  }
+
+  setMusicTracks(tracks) {
+    if (Array.isArray(tracks) && tracks.length) {
+      this.musicTracks = tracks;
+    }
   }
 
   getCurrentTrack() {
-    return LOFI_TRACKS[this.trackIndex] || LOFI_TRACKS[0];
+    if (this.musicTracks.length) {
+      return this.musicTracks[this.trackIndex % this.musicTracks.length];
+    }
+    return { id: 'gravitys_pull', name: "Gravity's Gentle Pull", file: '' };
   }
 
   nextTrack() {
-    this.trackIndex = (this.trackIndex + 1) % LOFI_TRACKS.length;
-    this.chordIndex = 0;
-    this.stepsInTrack = 0;
-    if (this.onTrackChange) this.onTrackChange(this.getCurrentTrack());
-    return this.getCurrentTrack();
+    if (!this.musicTracks.length) return this.getCurrentTrack();
+    this.trackIndex = (this.trackIndex + 1) % this.musicTracks.length;
+    const t = this.getCurrentTrack();
+    if (this.onTrackChange) this.onTrackChange(t);
+    if (this.musicEnabled && this.ctx) {
+      this._startCurrentMusicTrack();
+    }
+    return t;
   }
 
   setVoiceMode(mode) {
-    if (['alternate', 'female', 'male'].includes(mode)) {
-      this.voiceMode = mode;
-    }
+    if (['alternate', 'female', 'male'].includes(mode)) this.voiceMode = mode;
     return this.voiceMode;
   }
 
@@ -126,142 +82,106 @@ export class CosmicAudio {
     this.stopSpeech();
   }
 
-  // Pure Studio Human Narration Queue (ZERO robotic browser browser-tts)
-  playNarration(audioSrc, force = false, interrupt = false) {
-    if ((!this.voiceEnabled && !force) || !audioSrc) return;
-    if (interrupt) {
-      this.stopSpeech();
+  ensureContext() {
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+      return this.ctx;
     }
-    this.speechQueue.push(audioSrc);
-    if (!this.isSpeaking) {
-      this._drainSpeechQueue();
-    } else if (this.onSpeechStateChange) {
-      this.onSpeechStateChange(true, this.speechQueue.length);
-    }
-  }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    this.ctx = new AC();
 
-  // Alias kept for compatibility — accepts a studio audio URL/data URI only (never browser TTS)
-  speak(audioSrcOrText, force = false, interrupt = false) {
-    if (typeof audioSrcOrText === 'string' && (/^(assets\/|data:audio\/|https?:\/\/)/i.test(audioSrcOrText))) {
-      this.playNarration(audioSrcOrText, force, interrupt);
-    }
-  }
+    this.musicBus = this.ctx.createGain();
+    this.musicBus.gain.value = this.musicEnabled ? 0.34 : 0.0001;
+    this.musicBus.connect(this.ctx.destination);
 
-  _drainSpeechQueue() {
-    if (!this.speechQueue.length) {
-      this.isSpeaking = false;
-      this.currentAudio = null;
-      if (this.onSpeechStateChange) this.onSpeechStateChange(false, 0);
-      return;
-    }
-    const nextSrc = this.speechQueue.shift();
-    this.isSpeaking = true;
-    if (this.onSpeechStateChange) this.onSpeechStateChange(true, this.speechQueue.length);
+    this.voiceBus = this.ctx.createGain();
+    this.voiceBus.gain.value = 1.0;
+    this.voiceBus.connect(this.ctx.destination);
 
-    try {
-      const el = new Audio(nextSrc);
-      el.volume = 0.92;
-      this.currentAudio = el;
-      const finish = () => {
-        if (this.currentAudio === el) this.currentAudio = null;
-        setTimeout(() => this._drainSpeechQueue(), 380);
-      };
-      el.onended = finish;
-      el.onerror = finish;
-      el.play().catch(finish);
-    } catch (_) {
-      this._drainSpeechQueue();
-    }
-  }
+    this.sfxBus = this.ctx.createGain();
+    this.sfxBus.gain.value = this.collectSfxEnabled ? 0.55 : 0.0001;
+    this.sfxBus.connect(this.ctx.destination);
 
-  stopSpeech() {
-    this.speechQueue.length = 0;
-    this.isSpeaking = false;
-    if (this.currentAudio) {
-      try {
-        this.currentAudio.pause();
-        this.currentAudio.currentTime = 0;
-      } catch (_) {}
-      this.currentAudio = null;
-    }
-    if (this.onSpeechStateChange) this.onSpeechStateChange(false, 0);
+    return this.ctx;
   }
 
   unlock() {
-    if (!this.ctx && typeof window !== 'undefined') {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (AudioCtx) {
-        this.ctx = new AudioCtx();
-        this.musicBus = this.ctx.createGain();
-        this.musicBus.gain.value = this.musicEnabled ? 0.72 : 0;
-        this.sfxBus = this.ctx.createGain();
-        this.sfxBus.gain.value = this.collectSfxEnabled ? 0.65 : 0;
-
-        this.delay = this.ctx.createDelay(1.4);
-        this.delay.delayTime.value = 0.48;
-        const fb = this.ctx.createGain();
-        fb.gain.value = 0.36;
-        const lofiFilter = this.ctx.createBiquadFilter();
-        lofiFilter.type = 'lowpass';
-        lofiFilter.frequency.value = 1020;
-
-        this.delay.connect(lofiFilter);
-        lofiFilter.connect(fb);
-        fb.connect(this.delay);
-        lofiFilter.connect(this.musicBus);
-
-        this.musicBus.connect(this.ctx.destination);
-        this.sfxBus.connect(this.ctx.destination);
-        this.startLofiWarmthFloor();
-      }
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
     }
-    if (this.ctx && this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
-    }
-    if (this.ctx && !this.ambientStarted) {
-      this.ambientStarted = true;
-      this.scheduleAmbientLoop();
+    if (this.musicEnabled && !this.currentMusicSource && this.musicTracks.length) {
+      this._startCurrentMusicTrack();
     }
   }
 
-  startLofiWarmthFloor() {
-    if (!this.ctx || !this.musicBus || !Array.isArray(freqs)) return;
-    const bufferSize = this.ctx.sampleRate * 3;
-    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    let lastOut = 0;
-    for (let i = 0; i < bufferSize; i++) {
-      const white = Math.random() * 2 - 1;
-      data[i] = (lastOut + 0.02 * white) / 1.02;
-      lastOut = data[i];
-      data[i] *= 0.6;
+  async _decodeAudio(src) {
+    if (!src) return null;
+    if (this.bufferCache.has(src)) return this.bufferCache.get(src);
+    const ctx = this.ensureContext();
+    if (!ctx) return null;
+    const arr = await dataUriToArrayBuffer(src);
+    // Copy buffer for decodeAudioData safety across browsers
+    const decoded = await ctx.decodeAudioData(arr.slice(0));
+    this.bufferCache.set(src, decoded);
+    return decoded;
+  }
+
+  async _startCurrentMusicTrack() {
+    const track = this.getCurrentTrack();
+    if (!track || !track.file) return;
+    const token = ++this.musicLoadingToken;
+    this._stopMusicSource();
+    try {
+      const buf = await this._decodeAudio(track.file);
+      if (!buf || token !== this.musicLoadingToken || !this.musicEnabled || !this.ctx) return;
+      if (this.ctx.state === 'suspended') {
+        await this.ctx.resume().catch(() => {});
+      }
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      src.connect(this.musicBus);
+      src.start(0);
+      this.currentMusicSource = src;
+    } catch (_) {}
+  }
+
+  _stopMusicSource() {
+    if (this.currentMusicSource) {
+      try { this.currentMusicSource.stop(); } catch (_) {}
+      try { this.currentMusicSource.disconnect(); } catch (_) {}
+      this.currentMusicSource = null;
     }
-    const noise = this.ctx.createBufferSource();
-    noise.buffer = buffer;
-    noise.loop = true;
-    const lp = this.ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.value = 420;
-    const g = this.ctx.createGain();
-    g.gain.value = 0.013;
-    noise.connect(lp);
-    lp.connect(g);
-    g.connect(this.musicBus);
-    noise.start();
+  }
+
+  _duckMusic(duck) {
+    if (!this.ctx || !this.musicBus || !this.musicEnabled) return;
+    const target = duck ? 0.14 : 0.34;
+    this.musicBus.gain.setTargetAtTime(target, this.ctx.currentTime, 0.22);
   }
 
   toggleMusic() {
     this.musicEnabled = !this.musicEnabled;
-    if (this.musicBus && this.ctx) {
-      this.musicBus.gain.setTargetAtTime(this.musicEnabled ? 0.72 : 0, this.ctx.currentTime, 0.2);
+    if (this.ctx && this.musicBus) {
+      this.musicBus.gain.setTargetAtTime(this.musicEnabled ? 0.34 : 0.0001, this.ctx.currentTime, 0.2);
+      if (this.musicEnabled && !this.currentMusicSource) {
+        this._startCurrentMusicTrack();
+      } else if (!this.musicEnabled) {
+        this._stopMusicSource();
+      }
     }
     return this.musicEnabled;
   }
 
   toggleCollectSfx() {
     this.collectSfxEnabled = !this.collectSfxEnabled;
-    if (this.sfxBus && this.ctx) {
-      this.sfxBus.gain.setTargetAtTime(this.collectSfxEnabled ? 0.65 : 0, this.ctx.currentTime, 0.08);
+    if (this.ctx && this.sfxBus) {
+      this.sfxBus.gain.setTargetAtTime(this.collectSfxEnabled ? 0.55 : 0.0001, this.ctx.currentTime, 0.12);
     }
     return this.collectSfxEnabled;
   }
@@ -272,155 +192,158 @@ export class CosmicAudio {
     return this.voiceEnabled;
   }
 
-  scheduleAmbientLoop() {
-    const playStep = () => {
-      const track = this.getCurrentTrack();
-      if (this.musicEnabled && this.ctx && this.ctx.state === 'running') {
-        this.playWarmPad(track.chords[this.chordIndex], track);
-        this.chordIndex = (this.chordIndex + 1) % track.chords.length;
-        this.stepsInTrack++;
+  // FIFO Studio Human Narration Queue via Web Audio API (reliable, zero Microsoft Sam!)
+  playNarration(audioSrc, force = false, interrupt = false) {
+    if ((!this.voiceEnabled && !force) || !audioSrc) return;
+    if (interrupt) this.stopSpeech();
+    this.speechQueue.push(audioSrc);
+    if (!this.isSpeaking) {
+      this._drainSpeechQueue();
+    } else if (this.onSpeechStateChange) {
+      this.onSpeechStateChange(true, this.speechQueue.length);
+    }
+  }
 
-        const notesToPlay = Math.random() < 0.6 ? 2 : 1;
-        for (let i = 0; i < notesToPlay; i++) {
-          setTimeout(() => {
-            if (this.musicEnabled && this.ctx && this.ctx.state === 'running') {
-              const t = this.getCurrentTrack();
-              const note = t.scale[Math.floor(Math.random() * t.scale.length)];
-              this.playFeltNote(note, 0.048, 3.2, this.musicBus, t);
+  speak(audioSrc, force = false, interrupt = false) {
+    if (typeof audioSrc === 'string' && /^(assets\/|data:audio\/|https?:\/\/)/i.test(audioSrc)) {
+      this.playNarration(audioSrc, force, interrupt);
+    }
+  }
+
+  async _drainSpeechQueue() {
+    if (!this.speechQueue.length) {
+      this.isSpeaking = false;
+      this._duckMusic(false);
+      if (this.onSpeechStateChange) this.onSpeechStateChange(false, 0);
+      return;
+    }
+    const nextSrc = this.speechQueue.shift();
+    this.isSpeaking = true;
+    this._duckMusic(true);
+    if (this.onSpeechStateChange) this.onSpeechStateChange(true, this.speechQueue.length);
+
+    try {
+      const ctx = this.ensureContext();
+      if (ctx) {
+        if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
+        const buf = await this._decodeAudio(nextSrc);
+        if (buf && this.isSpeaking) {
+          const srcNode = ctx.createBufferSource();
+          srcNode.buffer = buf;
+          srcNode.connect(this.voiceBus);
+          this.currentVoiceSource = srcNode;
+          srcNode.onended = () => {
+            if (this.currentVoiceSource === srcNode) this.currentVoiceSource = null;
+            if (this.isSpeaking) {
+              setTimeout(() => this._drainSpeechQueue(), 350);
             }
-          }, 1100 + i * 2000 + Math.random() * 1100);
-        }
-
-        if (this.stepsInTrack >= 12) {
-          this.nextTrack();
+          };
+          srcNode.start(0);
+          return;
         }
       }
-      setTimeout(playStep, track.tempoMs + Math.random() * 2400);
-    };
-    playStep();
+    } catch (_) {}
+
+    // Fallback to HTML5 Audio element if AudioContext unavailable
+    try {
+      const el = new Audio(nextSrc);
+      el.volume = 0.95;
+      this.currentFallbackAudio = el;
+      const done = () => {
+        if (this.currentFallbackAudio === el) this.currentFallbackAudio = null;
+        if (this.isSpeaking) setTimeout(() => this._drainSpeechQueue(), 350);
+      };
+      el.onended = done;
+      el.onerror = done;
+      el.play().catch(done);
+    } catch (_) {
+      this._drainSpeechQueue();
+    }
   }
 
-  playWarmPad(freqs, track) {
-    if (!this.ctx || !this.musicBus) return;
-    const now = this.ctx.currentTime;
-    freqs.forEach((f, idx) => {
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      const lpf = this.ctx.createBiquadFilter();
-      osc.type = track.wave;
-      osc.frequency.setValueAtTime(f + (idx % 2 === 0 ? 0.35 : -0.35), now);
-      lpf.type = 'lowpass';
-      lpf.frequency.value = Math.min(580, track.cutoff * 0.6);
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(0.022, now + 2.4);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 7.2);
-      osc.connect(lpf);
-      lpf.connect(gain);
-      gain.connect(this.musicBus);
-      osc.start(now);
-      osc.stop(now + 7.5);
-    });
+  stopSpeech() {
+    this.speechQueue.length = 0;
+    this.isSpeaking = false;
+    if (this.currentVoiceSource) {
+      try { this.currentVoiceSource.onended = null; this.currentVoiceSource.stop(); } catch (_) {}
+      try { this.currentVoiceSource.disconnect(); } catch (_) {}
+      this.currentVoiceSource = null;
+    }
+    if (this.currentFallbackAudio) {
+      try { this.currentFallbackAudio.pause(); this.currentFallbackAudio.currentTime = 0; } catch (_) {}
+      this.currentFallbackAudio = null;
+    }
+    this._duckMusic(false);
+    if (this.onSpeechStateChange) this.onSpeechStateChange(false, 0);
   }
 
-  playFeltNote(freq, volume = 0.048, dur = 1.6, targetBus = null, track = null) {
-    if (!this.ctx) return;
-    const bus = targetBus || this.sfxBus;
-    if (!bus) return;
-    const t = track || this.getCurrentTrack();
+  playFeltNote(freq, volume = 0.045, dur = 1.1) {
+    if (!this.ctx || !this.sfxBus || !this.collectSfxEnabled) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
-    const osc2 = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     const lpf = this.ctx.createBiquadFilter();
-
-    osc.type = t.wave;
-    osc2.type = t.overtone;
+    osc.type = 'triangle';
     osc.frequency.setValueAtTime(freq, now);
-    osc2.frequency.setValueAtTime(freq * 2, now);
-
     lpf.type = 'lowpass';
-    lpf.frequency.setValueAtTime(t.cutoff, now);
-    lpf.frequency.exponentialRampToValueAtTime(320, now + dur);
-
+    lpf.frequency.setValueAtTime(1100, now);
+    lpf.frequency.exponentialRampToValueAtTime(340, now + dur);
     gain.gain.setValueAtTime(0.0001, now);
     gain.gain.linearRampToValueAtTime(volume, now + 0.03);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-
     osc.connect(lpf);
-    osc2.connect(lpf);
     lpf.connect(gain);
-    gain.connect(bus);
-    if (this.delay && bus === this.musicBus) gain.connect(this.delay);
-
+    gain.connect(this.sfxBus);
     osc.start(now);
-    osc2.start(now);
-    osc.stop(now + dur + 0.08);
-    osc2.stop(now + dur + 0.08);
+    osc.stop(now + dur + 0.05);
   }
 
   playHarvest(step = 0) {
-    if (!this.collectSfxEnabled || !this.ctx) return;
-    const t = this.getCurrentTrack();
-    const idx = Math.floor(step + Math.random() * 2) % t.scale.length;
-    this.playFeltNote(t.scale[idx], 0.038, 0.9, this.sfxBus, t);
+    const scale = CHIME_SCALES[this.trackIndex % CHIME_SCALES.length];
+    this.playFeltNote(scale[step % scale.length], 0.05, 0.85);
   }
 
   playGasHarvest() {
-    if (!this.collectSfxEnabled || !this.ctx) return;
-    const t = this.getCurrentTrack();
-    this.playFeltNote(t.scale[0] * 0.5, 0.045, 1.5, this.sfxBus, t);
-    setTimeout(() => this.playFeltNote(t.scale[2], 0.032, 1.3, this.sfxBus, t), 120);
+    const scale = CHIME_SCALES[this.trackIndex % CHIME_SCALES.length];
+    this.playFeltNote(scale[0] * 0.5, 0.055, 1.4);
+    setTimeout(() => this.playFeltNote(scale[2], 0.04, 1.2), 110);
   }
 
   playBlackHoleHarvest() {
-    if (!this.collectSfxEnabled || !this.ctx) return;
+    if (!this.ctx || !this.sfxBus || !this.collectSfxEnabled) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
+    const gain = this.ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(110, now);
-    osc.frequency.exponentialRampToValueAtTime(48, now + 1.1);
-    g.gain.setValueAtTime(0.001, now);
-    g.gain.linearRampToValueAtTime(0.08, now + 0.14);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 1.2);
-    osc.connect(g);
-    g.connect(this.sfxBus);
+    osc.frequency.setValueAtTime(98, now);
+    osc.frequency.exponentialRampToValueAtTime(42, now + 0.9);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.09, now + 0.08);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.1);
+    osc.connect(gain);
+    gain.connect(this.sfxBus);
     osc.start(now);
-    osc.stop(now + 1.25);
+    osc.stop(now + 1.15);
   }
 
   playUpgrade() {
-    if (!this.collectSfxEnabled || !this.ctx) return;
-    const t = this.getCurrentTrack();
-    [t.scale[0], t.scale[2], t.scale[4]].forEach((f, i) => {
-      setTimeout(() => this.playFeltNote(f, 0.042, 1.1, this.sfxBus, t), i * 90);
+    const scale = CHIME_SCALES[this.trackIndex % CHIME_SCALES.length];
+    [scale[0], scale[2], scale[4]].forEach((f, i) => {
+      setTimeout(() => this.playFeltNote(f, 0.05, 0.95), i * 80);
     });
   }
 
   playDiscovery() {
-    if (!this.musicEnabled && !this.collectSfxEnabled) return;
-    const t = this.getCurrentTrack();
-    const bus = this.musicEnabled ? this.musicBus : this.sfxBus;
-    [t.scale[1], t.scale[3], t.scale[5]].forEach((f, i) => {
-      setTimeout(() => this.playFeltNote(f, 0.048, 2.0, bus, t), i * 140);
+    const scale = CHIME_SCALES[this.trackIndex % CHIME_SCALES.length];
+    [scale[1], scale[3], scale[5]].forEach((f, i) => {
+      setTimeout(() => this.playFeltNote(f, 0.055, 1.5), i * 120);
     });
   }
 
   playBigBang() {
-    if (!this.ctx || !this.musicBus) return;
-    const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(73.42, now);
-    osc.frequency.exponentialRampToValueAtTime(587.33, now + 1.9);
-    gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.14, now + 0.45);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.6);
-    osc.connect(gain);
-    gain.connect(this.musicBus);
-    if (this.delay) gain.connect(this.delay);
-    osc.start(now);
-    osc.stop(now + 2.7);
+    const scale = CHIME_SCALES[0];
+    [scale[0] * 0.5, scale[0], scale[2], scale[4], scale[5]].forEach((f, i) => {
+      setTimeout(() => this.playFeltNote(f, 0.07, 2.4), i * 140);
+    });
   }
 }

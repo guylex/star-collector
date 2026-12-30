@@ -109,7 +109,7 @@
           <button id="lofiBtn">Lo-Fi: On</button>
           <button id="chimesBtn">Chimes: On</button>
         </div>
-        <button id="trackBtn" class="full-btn">Track: Quiet Orbit (Switch)</button>
+        <button id="trackBtn" class="full-btn">Track: Gravity's Gentle Pull (Switch)</button>
       </div>
 
       <div class="settings-group">
@@ -145,8 +145,15 @@
 
     <button class="zen-restore" id="zenRestoreBtn">Show HUD</button>
 
+    
+    <div class="flight-zoom-pill zen-hidden" id="flightZoomPill" title="Zoom camera out to see wider sectors while flying (Scroll wheel or - / +)">
+      <button id="zoomOutBtn" title="Zoom Out (-)">−</button>
+      <span id="zoomReadout">1.0×</span>
+      <button id="zoomInBtn" title="Zoom In (+)">+</button>
+    </div>
+
     <div class="bottom-hint zen-hidden" id="bottomHint">
-      WASD / Arrows or hold click/touch to glide • Collect Stars, Nebular Gas &amp; Black Holes • Press M for Star Map
+      WASD / Click to glide • Scroll or +/- to zoom camera • Press M for Sector Map &amp; Multi-Waypoints
     </div>
 
     <div class="big-bang-banner" id="bigBangBanner">
@@ -174,7 +181,7 @@
               <button class="zoom-btn" data-zoom="galaxy">Milky Way</button>
               <button class="zoom-btn" data-zoom="cosmic">Cosmic Web</button>
             </div>
-            <div class="map-hint-chip">Click bright star clusters to set waypoint • Cleared stars vanish</div>
+            <div class="map-hint-chip">Click map to plot multi-waypoint route • Scroll to zoom • Clear sectors to 100%</div>
           </div>
           <div class="map-legend">
             <span><i class="dot dot-ship"></i> You</span>
@@ -196,7 +203,8 @@
             <div class="card-row" style="margin-top:4px;">
               <button id="centerMeBtn" class="primary">Center on Me</button>
               <button id="returnSolBtn">Sol Waypoint</button>
-              <button id="clearWaypointBtn">Clear</button>
+              <button id="undoWaypointBtn">Undo WP</button>
+              <button id="clearWaypointBtn">Clear Route</button>
             </div>
           </div>
           <div class="section-label">Astronomical Regions</div>
