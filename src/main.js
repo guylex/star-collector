@@ -1,3 +1,4 @@
+import { VOICE_SAMPLES } from './data/voiceSamples.js';
 import { GameState, LY_PER_WORLD_UNIT } from './engine/gameState.js';
 import { CosmicAudio } from './engine/audio.js';
 import { CODEX_ENTRIES, CODEX_SETS, MASS_MILESTONES, PHYSICS_SOURCES, TELESCOPE_IMAGES } from './data/codex.js';
@@ -19,6 +20,30 @@ let lastToastEntry = null;
 let currentRegionId = 'orion_spur';
 let regionBannerTimer = null;
 let waypoint = null;
+let mapNotice = '';
+let mapNoticeTimer = 0;
+
+// Dramatic Earth -> Venus -> Mercury -> Sun opening sequence
+let earthIntro = {
+  active: false,
+  progress: 0,       // 0 = departing Earth, 1 = arriving at Sun corona
+  collectingSun: false,
+  sunHarvestT: 0,
+  boost: 0
+};
+
+// 20 Human Voice Audition state
+const APPROVED_VOICES_KEY = 'star_collector_approved_voices_v1';
+let approvedVoices = new Set();
+try {
+  const saved = JSON.parse(localStorage.getItem(APPROVED_VOICES_KEY) || '[]');
+  if (Array.isArray(saved)) approvedVoices = new Set(saved);
+} catch (_) {}
+let voiceAuditionOpen = false;
+let voiceFilter = 'all';
+let auditionAudio = null;
+let playingVoiceId = null;
+
 
 let canvas, ctx, mapCanvas, mapCtx;
 let width = 1000, height = 650;
@@ -760,7 +785,7 @@ function renderStarMap() {
   // Soft logarithmic spiral arm ribbons
   mapCtx.save();
   for (let arm = 0; arm < 2; arm++) {
-    mapCtx.strokeStyle = arm === 0 ? 'rgba(125, 211, 252, 0.11)' : 'rgba(196, 181, 253, 0.10)';
+    mapCtx.strokeStyle = arm === 0 ? 'rgba(125, 211, 252, 0.038)' : 'rgba(196, 181, 253, 0.035)';
     mapCtx.lineWidth = Math.max(8, 220 * scale);
     mapCtx.lineCap = 'round';
     mapCtx.beginPath();
@@ -804,7 +829,7 @@ function renderStarMap() {
   const maxGx = Math.floor((ship.x + halfSpanX) / CELL_SIZE);
   const minGy = Math.floor((ship.y - halfSpanY) / CELL_SIZE);
   const maxGy = Math.floor((ship.y + halfSpanY) / CELL_SIZE);
-  const cellStep = (maxGx - minGx) > 26 ? 2 : 1;
+  const cellStep = (maxGx - minGx) > 40 ? 2 : 1;
 
   for (let gx = minGx; gx <= maxGx; gx += cellStep) {
     for (let gy = minGy; gy <= maxGy; gy += cellStep) {
@@ -827,15 +852,7 @@ function renderStarMap() {
       for (const s of objs.stars) {
         const p = worldToMap(s.x, s.y);
         if (p.x < -4 || p.x > mw + 4 || p.y < -4 || p.y > mh + 4) continue;
-        if (state.collectedStarIds.has(s.id)) {
-          if (mapZoomMode === 'local') {
-            mapCtx.fillStyle = 'rgba(52, 211, 153, 0.22)';
-            mapCtx.beginPath();
-            mapCtx.arc(p.x, p.y, 1.3, 0, Math.PI * 2);
-            mapCtx.fill();
-          }
-          continue;
-        }
+        if (state.collectedStarIds.has(s.id)) continue;
         const sr = Math.max(1.1, Math.min(3.4, s.r * scale * 2.2));
         mapCtx.fillStyle = s.core;
         mapCtx.beginPath();
@@ -876,14 +893,27 @@ function renderStarMap() {
   landmarks.forEach((lm) => {
     const p = worldToMap(lm.x, lm.y);
     if (p.x < -20 || p.x > mw + 20 || p.y < -20 || p.y > mh + 20) return;
-    mapCtx.fillStyle = '#fde68a';
-    mapCtx.beginPath();
-    mapCtx.arc(p.x, p.y, 4.2, 0, Math.PI * 2);
-    mapCtx.fill();
-    mapCtx.fillStyle = '#fef3c7';
-    mapCtx.font = '600 10px Inter, sans-serif';
-    mapCtx.textAlign = 'left';
-    mapCtx.fillText(lm.entry.name, p.x + 7, p.y + 3);
+    const visited = state.discoveredIds.includes(lm.entry.id);
+    if (visited) {
+      mapCtx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+      mapCtx.lineWidth = 1.2;
+      mapCtx.beginPath();
+      mapCtx.arc(p.x, p.y, 3.6, 0, Math.PI * 2);
+      mapCtx.stroke();
+      mapCtx.fillStyle = 'rgba(148, 163, 184, 0.65)';
+      mapCtx.font = '500 9.5px Inter, sans-serif';
+      mapCtx.textAlign = 'left';
+      mapCtx.fillText(`✓ ${lm.entry.name}`, p.x + 6, p.y + 3);
+    } else {
+      mapCtx.fillStyle = '#fde68a';
+      mapCtx.beginPath();
+      mapCtx.arc(p.x, p.y, 4.2, 0, Math.PI * 2);
+      mapCtx.fill();
+      mapCtx.fillStyle = '#fef3c7';
+      mapCtx.font = '600 10px Inter, sans-serif';
+      mapCtx.textAlign = 'left';
+      mapCtx.fillText(lm.entry.name, p.x + 7, p.y + 3);
+    }
   });
 
   if (mapHistory.length > 1) {
@@ -1347,7 +1377,275 @@ function getNearbyUncollectedObjects() {
   return { stars, gas, blackHoles };
 }
 
+function updateEarthIntro(dt) {
+  const manualBoost =
+    keys.KeyW || keys.ArrowUp || keys.Space || pointer.down ? 1 : 0;
+  earthIntro.boost += (manualBoost - earthIntro.boost) * Math.min(1, dt * 4);
+
+  if (earthIntro.collectingSun) {
+    earthIntro.sunHarvestT += dt * 0.55;
+    if (earthIntro.sunHarvestT >= 1) {
+      finishEarthIntro(false);
+    }
+    return;
+  }
+
+  // Smooth ~18-second cinematic glide (or ~9s when boosting)
+  const baseSpeed = 0.056 + earthIntro.boost * 0.068;
+  earthIntro.progress = Math.min(1, earthIntro.progress + dt * baseSpeed);
+
+  const p = earthIntro.progress;
+  const bar = document.getElementById('launchBarFill');
+  const titleEl = document.getElementById('launchTitle');
+  const subEl = document.getElementById('launchSub');
+  const scaleEl = document.getElementById('launchScale');
+  if (bar) bar.style.width = `${(p * 100).toFixed(1)}%`;
+
+  if (p < 0.26) {
+    if (titleEl) titleEl.textContent = 'Leaving Earth • 12,742 km diameter';
+    if (subEl) subEl.textContent = '150,000,000 km to Our Sun — Hold W / Click to accelerate or relax & watch';
+    if (scaleEl) scaleEl.textContent = 'Scale: 1× Earth • Moon receding behind';
+  } else if (p < 0.56) {
+    if (titleEl) titleEl.textContent = 'Passing Venus • 12,104 km diameter';
+    if (subEl) subEl.textContent = "108,200,000 km from The Sun — Veiled in sulfuric clouds, Earth's sister world";
+    if (scaleEl) scaleEl.textContent = 'Scale: 0.95× Earth • 0.72 AU from Sol';
+  } else if (p < 0.80) {
+    if (titleEl) titleEl.textContent = 'Passing Mercury • 4,879 km diameter';
+    if (subEl) subEl.textContent = '57,900,000 km from The Sun — Scorched cratered world in fierce solar wind';
+    if (scaleEl) scaleEl.textContent = 'Scale: 0.38× Earth • 0.39 AU from Sol';
+  } else {
+    if (titleEl) titleEl.textContent = 'Approaching Our Sun (Sol) • 1,392,700 km';
+    if (subEl) subEl.textContent = "109× wider than Earth • 332,900× Earth's mass — Harvesting your first star!";
+    if (scaleEl) scaleEl.textContent = 'Scale: 109× Earth • 1.00 M☉';
+  }
+
+  // Trigger dramatic solar harvest when reaching the Sun's corona
+  if (p >= 0.985 && !earthIntro.collectingSun) {
+    earthIntro.collectingSun = true;
+    earthIntro.sunHarvestT = 0;
+    audio.playDiscovery();
+    shockwaves.push({ x: 0, y: 0, r: 22, maxR: 260, life: 1.0, color: '#fde68a' });
+    shockwaves.push({ x: 0, y: 0, r: 12, maxR: 190, life: 1.0, color: '#fb923c' });
+  }
+}
+
+function finishEarthIntro(skipped = false) {
+  earthIntro.active = false;
+  earthIntro.collectingSun = false;
+  earthIntro.progress = 1;
+  const lb = document.getElementById('launchBanner');
+  if (lb) lb.classList.remove('active');
+
+  document.getElementById('hudTop').classList.remove('zen-hidden');
+  document.getElementById('locationBanner').classList.remove('zen-hidden');
+  document.getElementById('bottomHint').classList.remove('zen-hidden');
+
+  // Grant our Sun (1.00 M☉) as the very first collected star if not yet collected
+  if (!state.collectedStarIds.has('sol_origin')) {
+    state.collectedStarIds.add('sol_origin');
+    state.physicalStarsCount += 1;
+    state.distanceTraveledWorld += 0.01;
+    const newly = state.addStars(1);
+    newly.forEach(showDiscoveryToast);
+    spawnStardustBurst(0, 0, '#fde68a', 32);
+    shockwaves.push({ x: 0, y: 0, r: 18, maxR: 170, life: 1.0, color: '#fde68a' });
+    floaters.push({ x: 0, y: -26, text: '+1.00 M☉ — Our Sun (Sol) Collected!', color: '#fde68a', life: 2.8 });
+    if (!skipped) audio.playStarChime();
+    state.save();
+  }
+  ship.x = 0;
+  ship.y = 0;
+  cam.x = 0;
+  cam.y = 0;
+  updateHUD();
+}
+
+function drawEarthIntro(dt) {
+  const time = performance.now() * 0.001;
+  const p = earthIntro.progress;
+  const cx = width / 2;
+  const cy = height / 2;
+
+  // Deep space warming toward golden corona as you approach the Sun
+  const warmth = Math.max(0, (p - 0.55) / 0.45);
+  const bgGrad = ctx.createRadialGradient(cx, cy - height * 0.35, 30, cx, cy, Math.max(width, height) * 0.9);
+  bgGrad.addColorStop(0, `rgba(${Math.floor(18 + 90 * warmth)}, ${Math.floor(24 + 48 * warmth)}, ${Math.floor(48 - 20 * warmth)}, 1)`);
+  bgGrad.addColorStop(1, '#02040b');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, width, height);
+
+  // Subtle parallax starfield rushing past
+  for (let i = 0; i < bgDust.length; i++) {
+    const d = bgDust[i];
+    const sx = ((d.x + 1200) % width);
+    const sy = ((d.y + 1200 + p * 2600 * (0.4 + d.parallax)) % height);
+    ctx.fillStyle = `rgba(226, 238, 255, ${(0.25 + 0.4 * Math.abs(Math.sin(time + d.twinkle))).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(sx, sy, d.r * (1 + earthIntro.boost * 0.4), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Solar wind streaks intensify past Mercury
+  if (p > 0.52) {
+    const alpha = Math.min(0.45, (p - 0.52) * 0.9);
+    ctx.strokeStyle = `rgba(253, 230, 138, ${alpha.toFixed(2)})`;
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i < 24; i++) {
+      const lx = ((i * 97.3) % width);
+      const ly = ((time * (420 + earthIntro.boost * 350) + i * 113) % (height + 120)) - 60;
+      ctx.beginPath();
+      ctx.moveTo(lx, ly);
+      ctx.lineTo(lx, ly + 28 + earthIntro.boost * 24);
+      ctx.stroke();
+    }
+  }
+
+  // Helper to draw a planet with realistic shading, limb glow & scale label
+  function drawPlanet(px, py, r, coreColor, darkColor, rimColor, bandsColor, label, subLabel) {
+    if (r < 2 || px < -r - 80 || px > width + r + 80 || py < -r - 80 || py > height + r + 80) return;
+    ctx.save();
+    // Atmospheric glow
+    const glow = ctx.createRadialGradient(px, py, r * 0.85, px, py, r * 1.38);
+    glow.addColorStop(0, rimColor);
+    glow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(px, py, r * 1.38, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Sphere body (lit from above where the Sun is)
+    const body = ctx.createRadialGradient(px - r * 0.18, py - r * 0.42, r * 0.1, px, py + r * 0.15, r * 1.05);
+    body.addColorStop(0, coreColor);
+    body.addColorStop(0.68, darkColor);
+    body.addColorStop(1, '#050814');
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.arc(px, py, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle cloud/surface bands clipped to sphere
+    if (bandsColor && r > 18) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(px, py, r, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.fillStyle = bandsColor;
+      for (let b = -3; b <= 3; b++) {
+        ctx.beginPath();
+        ctx.ellipse(px + Math.sin(b * 1.7) * r * 0.2, py + b * r * 0.24, r * 0.88, r * 0.1, 0.12, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    if (label && r > 14) {
+      ctx.fillStyle = 'rgba(248, 250, 252, 0.92)';
+      ctx.font = '700 12px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, px, py + r + 18);
+      if (subLabel) {
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.88)';
+        ctx.font = '500 10.5px Inter, sans-serif';
+        ctx.fillText(subLabel, px, py + r + 33);
+      }
+    }
+    ctx.restore();
+  }
+
+  // 1. EARTH & MOON (receding dramatically from bottom-center)
+  if (p < 0.42) {
+    const t = p / 0.42;
+    const earthR = Math.max(4, 240 * Math.pow(1 - t, 1.85));
+    const earthY = height * 0.78 + t * height * 0.55;
+    const earthX = cx - t * 90;
+    drawPlanet(earthX, earthY, earthR, '#38bdf8', '#1d4ed8', 'rgba(56, 189, 248, 0.45)', 'rgba(255, 255, 255, 0.22)', 'Earth', '12,742 km');
+    // Moon orbiting nearby
+    const moonR = Math.max(2, earthR * 0.27);
+    drawPlanet(earthX + earthR * 1.45, earthY - earthR * 0.55, moonR, '#e2e8f0', '#64748b', 'rgba(226, 232, 240, 0.22)', null, earthR > 40 ? 'Moon' : '', '');
+  }
+
+  // 2. VENUS FLYBY (looms large on the right as you pass 0.72 AU)
+  if (p > 0.16 && p < 0.66) {
+    const vNorm = (p - 0.16) / 0.50; // 0 -> 1
+    const passCurve = Math.sin(vNorm * Math.PI);
+    const venusR = 14 + passCurve * 165;
+    const venusX = cx + width * 0.28 + (0.5 - passCurve) * 90;
+    const venusY = -120 + vNorm * (height + 360);
+    drawPlanet(venusX, venusY, venusR, '#fef3c7', '#d97706', 'rgba(253, 230, 138, 0.42)', 'rgba(254, 249, 195, 0.22)', 'Venus', '12,104 km • 0.72 AU');
+  }
+
+  // 3. MERCURY FLYBY (smaller, swift, sun-baked on the left at 0.39 AU)
+  if (p > 0.48 && p < 0.88) {
+    const mNorm = (p - 0.48) / 0.40;
+    const passCurve = Math.sin(mNorm * Math.PI);
+    const mercR = 9 + passCurve * 76;
+    const mercX = cx - width * 0.26 - (0.5 - passCurve) * 60;
+    const mercY = -90 + mNorm * (height + 280);
+    drawPlanet(mercX, mercY, mercR, '#cbd5e1', '#475569', 'rgba(203, 213, 225, 0.28)', 'rgba(15, 23, 42, 0.2)', 'Mercury', '4,879 km • 0.39 AU');
+  }
+
+  // 4. OUR SUN (SOL) — colossal, awe-inspiring scale growing from distant star to towering golden giant!
+  const sunScale = Math.pow(p, 2.35);
+  const harvestShrink = earthIntro.collectingSun ? Math.max(0.05, 1 - earthIntro.sunHarvestT * 0.95) : 1;
+  const sunR = (10 + sunScale * Math.max(width, height) * 0.62) * harvestShrink;
+  const sunY = height * 0.14 - (1 - p) * 20 + (earthIntro.collectingSun ? earthIntro.sunHarvestT * (cy - height * 0.14) : 0);
+
+  // Outer Solar Corona
+  const coronaR = sunR * 2.15;
+  const corona = ctx.createRadialGradient(cx, sunY, sunR * 0.55, cx, sunY, coronaR);
+  corona.addColorStop(0, 'rgba(255, 251, 235, 0.95)');
+  corona.addColorStop(0.32, 'rgba(253, 224, 71, 0.65)');
+  corona.addColorStop(0.62, 'rgba(251, 146, 60, 0.25)');
+  corona.addColorStop(1, 'rgba(251, 146, 60, 0)');
+  ctx.fillStyle = corona;
+  ctx.beginPath();
+  ctx.arc(cx, sunY, coronaR, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Solar Photosphere
+  const sunBody = ctx.createRadialGradient(cx, sunY, sunR * 0.15, cx, sunY, sunR);
+  sunBody.addColorStop(0, '#ffffff');
+  sunBody.addColorStop(0.45, '#fef08a');
+  sunBody.addColorStop(0.82, '#f59e0b');
+  sunBody.addColorStop(1, '#ea580c');
+  ctx.fillStyle = sunBody;
+  ctx.beginPath();
+  ctx.arc(cx, sunY, sunR, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Solar harvest plasma streams pulling into the ship!
+  const shipY = height * 0.62;
+  if (earthIntro.collectingSun) {
+    ctx.strokeStyle = 'rgba(254, 240, 138, 0.78)';
+    ctx.lineWidth = 2.4;
+    for (let k = 0; k < 10; k++) {
+      const ang = (k / 10) * Math.PI * 2 + time * 4;
+      const sx = cx + Math.cos(ang) * sunR * 0.7;
+      const sy = sunY + Math.sin(ang) * sunR * 0.7;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.quadraticCurveTo(cx + Math.sin(ang) * 90, (sy + shipY) / 2, cx, shipY);
+      ctx.stroke();
+    }
+  }
+
+  // Draw the player's vessel gliding upward toward Our Sun
+  ship.angle = -Math.PI / 2; ship.vx = 0; ship.vy = -(180 + earthIntro.boost * 180);
+  drawShipHull(cx, shipY, time);
+
+  // Flash transition at the climax of solar collection
+  if (earthIntro.collectingSun && earthIntro.sunHarvestT > 0.65) {
+    const fAlpha = (earthIntro.sunHarvestT - 0.65) / 0.35;
+    ctx.fillStyle = `rgba(255, 251, 235, ${Math.min(1, fAlpha).toFixed(2)})`;
+    ctx.fillRect(0, 0, width, height);
+  }
+}
+
 function updateNavigationAndWorld(dt) {
+  if (earthIntro.active) {
+    updateEarthIntro(dt);
+    return;
+  }
   if (!gameEntered) {
     cam.x += 12 * dt;
     cam.y += 4 * dt;
@@ -1438,6 +1736,7 @@ function updateNavigationAndWorld(dt) {
     const dist = Math.hypot(ship.x - s.x, ship.y - s.y);
     if (dist < pullRadius * 0.62) {
       if (state.markObjectCollected(s.id, reg.id, 'star')) {
+        if (mapOpen) renderStarMap();
         const gain = state.getActivePowerPerStar().mul(s.massMult || 1);
         const found = state.addStars(gain);
         found.forEach(showDiscoveryToast);
@@ -1501,11 +1800,28 @@ function updateNavigationAndWorld(dt) {
   }
 
   anomalyCooldown -= dt;
+  const nearbyUncollectedCount = nearby.stars.length + nearby.gas.length + nearby.blackHoles.length;
   if (!anomaly && anomalyCooldown <= 0) {
-    const names = ['Pulsar Beacon', 'Supernova Bloom', 'Wandering Comet'];
-    const a = Math.random() * Math.PI * 2;
-    const d = 260 + Math.random() * 240;
-    anomaly = { x: ship.x + Math.cos(a) * d, y: ship.y + Math.sin(a) * d, r: 22, life: 24, name: names[Math.floor(Math.random() * names.length)] };
+    // Never spawn blooms or anomalies in cleared space or empty cosmic voids
+    if (nearbyUncollectedCount >= 3 && !isVoidAt(ship.x, ship.y)) {
+      const a = Math.random() * Math.PI * 2;
+      const d = 240 + Math.random() * 220;
+      const candX = ship.x + Math.cos(a) * d;
+      const candY = ship.y + Math.sin(a) * d;
+      const candCell = getObjectsInCell(Math.floor(candX / CELL_SIZE), Math.floor(candY / CELL_SIZE));
+      const candActive =
+        candCell.stars.some((s) => !state.collectedStarIds.has(s.id)) ||
+        candCell.gas.some((g) => !state.collectedStarIds.has(g.id)) ||
+        candCell.blackHoles.some((bh) => !state.collectedStarIds.has(bh.id));
+      if (candActive && !isVoidAt(candX, candY)) {
+        const names = ['Pulsar Beacon', 'Supernova Bloom', 'Wandering Comet'];
+        anomaly = { x: candX, y: candY, r: 22, life: 24, name: names[Math.floor(Math.random() * names.length)] };
+      } else {
+        anomalyCooldown = 8;
+      }
+    } else {
+      anomalyCooldown = 10;
+    }
   }
   if (anomaly) {
     anomaly.life -= dt;
@@ -1548,6 +1864,10 @@ function updateNavigationAndWorld(dt) {
 }
 
 function drawCosmos(dt) {
+  if (earthIntro.active) {
+    drawEarthIntro(dt);
+    return;
+  }
   ctx.fillStyle = '#03050d';
   ctx.fillRect(0, 0, width, height);
 
@@ -1751,14 +2071,139 @@ function drawCosmos(dt) {
   }
 }
 
-function enterCosmosNow() {
+function startEarthToSunLaunch() {
+  earthIntro.active = true;
+  earthIntro.progress = 0;
+  earthIntro.collectingSun = false;
+  earthIntro.sunHarvestT = 0;
+  earthIntro.boost = 0;
+  document.getElementById('hudTop').classList.add('zen-hidden');
+  document.getElementById('locationBanner').classList.add('zen-hidden');
+  document.getElementById('bottomHint').classList.add('zen-hidden');
+  const lb = document.getElementById('launchBanner');
+  if (lb) lb.classList.add('active');
+}
+
+function enterCosmosNow(forceSkipIntro = false) {
   if (gameEntered) return;
   gameEntered = true;
   audio.unlock();
   document.getElementById('titleCurtain').classList.add('hidden');
-  document.getElementById('hudTop').classList.remove('zen-hidden');
-  document.getElementById('locationBanner').classList.remove('zen-hidden');
-  document.getElementById('bottomHint').classList.remove('zen-hidden');
+
+  const isBrandNewRun = !forceSkipIntro && !state.collectedStarIds.has('sol_origin') && state.lifetimeStars.lt(1);
+  if (isBrandNewRun) {
+    startEarthToSunLaunch();
+  } else {
+    document.getElementById('hudTop').classList.remove('zen-hidden');
+    document.getElementById('locationBanner').classList.remove('zen-hidden');
+    document.getElementById('bottomHint').classList.remove('zen-hidden');
+  }
+}
+
+// === 20 Human Voice Audition Lab ===
+function saveApprovedVoices() {
+  try {
+    localStorage.setItem(APPROVED_VOICES_KEY, JSON.stringify([...approvedVoices]));
+  } catch (_) {}
+}
+
+function stopAuditionAudio() {
+  if (auditionAudio) {
+    auditionAudio.pause();
+    auditionAudio.currentTime = 0;
+    auditionAudio = null;
+  }
+  playingVoiceId = null;
+  if (voiceAuditionOpen) renderVoiceAuditionGrid();
+}
+
+function playAuditionVoice(sample) {
+  if (playingVoiceId === sample.id) {
+    stopAuditionAudio();
+    return;
+  }
+  stopAuditionAudio();
+  audio.stopSpeech();
+  auditionAudio = new Audio(sample.file);
+  playingVoiceId = sample.id;
+  auditionAudio.onended = () => {
+    playingVoiceId = null;
+    if (voiceAuditionOpen) renderVoiceAuditionGrid();
+  };
+  auditionAudio.onerror = () => {
+    playingVoiceId = null;
+    if (voiceAuditionOpen) renderVoiceAuditionGrid();
+  };
+  auditionAudio.play().catch(() => {
+    playingVoiceId = null;
+    if (voiceAuditionOpen) renderVoiceAuditionGrid();
+  });
+  renderVoiceAuditionGrid();
+}
+
+function toggleVoiceAudition(forceState = null) {
+  voiceAuditionOpen = forceState !== null ? forceState : !voiceAuditionOpen;
+  document.getElementById('voiceAuditionOverlay').classList.toggle('open', voiceAuditionOpen);
+  if (voiceAuditionOpen) {
+    if (settingsOpen) toggleSettings(false);
+    renderVoiceAuditionGrid();
+  } else {
+    stopAuditionAudio();
+  }
+}
+
+function renderVoiceAuditionGrid() {
+  const grid = document.getElementById('voiceGrid');
+  const appBtn = document.getElementById('approvedFilterBtn');
+  if (appBtn) appBtn.textContent = `Approved (${approvedVoices.size})`;
+  if (!grid) return;
+
+  const list = VOICE_SAMPLES.filter((v) => {
+    if (voiceFilter === 'female') return v.gender === 'Female';
+    if (voiceFilter === 'male') return v.gender === 'Male';
+    if (voiceFilter === 'approved') return approvedVoices.has(v.id);
+    return true;
+  });
+
+  if (list.length === 0) {
+    grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#94a3b8;padding:30px;">No voices approved yet. Click <b>▶ Listen</b> and <b>Approve</b> on your favorite voices!</div>';
+    return;
+  }
+
+  grid.innerHTML = list.map((v) => {
+    const isPlaying = playingVoiceId === v.id;
+    const isApproved = approvedVoices.has(v.id);
+    const numStr = String(v.num).padStart(2, '0');
+    return `
+      <div class="voice-card ${isPlaying ? 'playing' : ''} ${isApproved ? 'approved' : ''}">
+        <div class="voice-card-top">
+          <span class="voice-name">#${numStr} ${v.name}</span>
+          <span class="voice-badge ${v.gender.toLowerCase()}">${v.gender}</span>
+        </div>
+        <div class="voice-vibe">${v.vibe}</div>
+        <div class="voice-card-actions">
+          <button class="vplay-btn ${isPlaying ? 'primary' : ''}" data-vid="${v.id}">${isPlaying ? '⏹ Stop' : '▶ Listen'}</button>
+          <button class="vapprove-btn ${isApproved ? 'approved-btn' : ''}" data-vid="${v.id}">${isApproved ? '✓ Approved' : 'Approve'}</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  grid.querySelectorAll('.vplay-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const sample = VOICE_SAMPLES.find((x) => x.id === btn.dataset.vid);
+      if (sample) playAuditionVoice(sample);
+    });
+  });
+  grid.querySelectorAll('.vapprove-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.vid;
+      if (approvedVoices.has(id)) approvedVoices.delete(id);
+      else approvedVoices.add(id);
+      saveApprovedVoices();
+      renderVoiceAuditionGrid();
+    });
+  });
 }
 
 function populateVoiceSelect(voices) {
@@ -1837,6 +2282,45 @@ window.addEventListener('load', () => {
     document.getElementById('titleNewBtn').style.display = 'inline-block';
   }
 
+  const titleVoicesBtn = document.getElementById('titleVoicesBtn');
+  if (titleVoicesBtn) titleVoicesBtn.addEventListener('click', () => toggleVoiceAudition(true));
+  const openVoicesBtn = document.getElementById('openVoicesBtn');
+  if (openVoicesBtn) openVoicesBtn.addEventListener('click', () => toggleVoiceAudition(true));
+  const settingsVoicesBtn = document.getElementById('settingsVoicesBtn');
+  if (settingsVoicesBtn) settingsVoicesBtn.addEventListener('click', () => toggleVoiceAudition(true));
+  const closeVoiceAuditionBtn = document.getElementById('closeVoiceAuditionBtn');
+  if (closeVoiceAuditionBtn) closeVoiceAuditionBtn.addEventListener('click', () => toggleVoiceAudition(false));
+  const stopAuditionBtn = document.getElementById('stopAuditionBtn');
+  if (stopAuditionBtn) stopAuditionBtn.addEventListener('click', stopAuditionAudio);
+  const copyApprovedBtn = document.getElementById('copyApprovedBtn');
+  if (copyApprovedBtn) {
+    copyApprovedBtn.addEventListener('click', () => {
+      const names = VOICE_SAMPLES.filter((v) => approvedVoices.has(v.id)).map((v) => `${v.name} (${v.gender})`);
+      const text = names.length ? `Approved Star Collector Voices: ${names.join(', ')}` : 'No voices approved yet.';
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).catch(() => {});
+      }
+      copyApprovedBtn.textContent = names.length ? `✓ Copied (${names.length})` : 'None Selected';
+      setTimeout(() => { copyApprovedBtn.textContent = 'Copy Approved List'; }, 1800);
+    });
+  }
+  document.querySelectorAll('.vfilter-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      voiceFilter = btn.dataset.filter;
+      document.querySelectorAll('.vfilter-btn').forEach((b) => b.classList.toggle('active-tab-pill', b === btn));
+      renderVoiceAuditionGrid();
+    });
+  });
+  const skipLaunchBtn = document.getElementById('skipLaunchBtn');
+  if (skipLaunchBtn) skipLaunchBtn.addEventListener('click', () => finishEarthIntro(true));
+  const replayLaunchBtn = document.getElementById('replayLaunchBtn');
+  if (replayLaunchBtn) {
+    replayLaunchBtn.addEventListener('click', () => {
+      toggleSettings(false);
+      startEarthToSunLaunch();
+    });
+  }
+
   document.getElementById('enterCosmosBtn').addEventListener('click', () => {
     enterCosmosNow();
     if (offlineReport && offlineReport.gained.gt(0)) {
@@ -1883,10 +2367,47 @@ window.addEventListener('load', () => {
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
     const scale = getEffectiveMapScale(rect.width, rect.height);
-    waypoint = {
-      x: ship.x + (mx - rect.width / 2) / scale,
-      y: ship.y + (my - rect.height / 2) / scale
-    };
+    let tx = ship.x + (mx - rect.width / 2) / scale;
+    let ty = ship.y + (my - rect.height / 2) / scale;
+
+    // Snap onto nearest uncollected star, gas cloud, or black hole within click radius
+    const snapRadius = Math.max(90, 28 / scale);
+    const cGx = Math.floor(tx / CELL_SIZE);
+    const cGy = Math.floor(ty / CELL_SIZE);
+    let bestObj = null;
+    let bestDist = snapRadius;
+    let sectorCount = 0;
+
+    for (let gx = cGx - 2; gx <= cGx + 2; gx++) {
+      for (let gy = cGy - 2; gy <= cGy + 2; gy++) {
+        const objs = getObjectsInCell(gx, gy);
+        for (const list of [objs.stars, objs.gas, objs.blackHoles]) {
+          for (const o of list) {
+            if (state.collectedStarIds.has(o.id)) continue;
+            const d = Math.hypot(o.x - tx, o.y - ty);
+            if (d < 280) sectorCount++;
+            if (d < bestDist) {
+              bestDist = d;
+              bestObj = o;
+            }
+          }
+        }
+      }
+    }
+
+    if (bestObj) {
+      tx = bestObj.x;
+      ty = bestObj.y;
+    }
+
+    const hintEl = document.querySelector('.map-hint-chip');
+    if (sectorCount === 0) {
+      waypoint = { x: tx, y: ty, label: 'Cleared / Void Space (0 stars)' };
+      if (hintEl) hintEl.textContent = 'Empty or cleared space — click a bright star dot to target uncollected stars';
+    } else {
+      waypoint = { x: tx, y: ty, label: `${sectorCount} uncollected nearby` };
+      if (hintEl) hintEl.textContent = `Waypoint locked: ${sectorCount} uncollected cosmic object${sectorCount === 1 ? '' : 's'} in area`;
+    }
     renderStarMap();
   });
 

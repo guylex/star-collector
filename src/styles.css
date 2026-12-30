@@ -226,3 +226,187 @@ button.muted-pill { opacity: 0.6; color: var(--muted); }
   .map-sidebar { border-left: none; border-top: 1px solid var(--border); }
   .drawer { top: auto; left: 10px; right: 10px; bottom: 10px; width: auto; height: 58vh; }
 }
+
+/* === Earth-to-Sun Dramatic Launch Banner === */
+.launch-banner {
+  position: fixed;
+  top: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 25;
+  width: min(520px, calc(100vw - 32px));
+  background: rgba(7, 12, 26, 0.84);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(253, 230, 138, 0.34);
+  border-radius: 16px;
+  padding: 14px 18px;
+  text-align: center;
+  box-shadow: 0 12px 42px rgba(0, 0, 0, 0.55);
+  display: none;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: auto;
+}
+.launch-banner.active { display: flex; }
+.launch-eyebrow {
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #fde68a;
+  font-weight: 700;
+}
+.launch-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+.launch-sub {
+  font-size: 12px;
+  color: #cbd5e1;
+}
+.launch-bar-wrap {
+  width: 100%;
+  height: 5px;
+  background: rgba(148, 163, 184, 0.2);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-top: 2px;
+}
+.launch-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #38bdf8, #fde68a, #fb923c);
+  transition: width 0.15s linear;
+}
+.launch-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+.launch-scale {
+  font-size: 11px;
+  font-weight: 600;
+  color: #7dd3fc;
+}
+.mini-btn {
+  padding: 4px 10px;
+  font-size: 11px;
+}
+
+/* === 20 Human Voice Audition Lab Overlay === */
+.voice-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  background: rgba(2, 6, 18, 0.82);
+  backdrop-filter: blur(12px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.voice-overlay.open { display: flex; }
+.voice-panel {
+  width: min(980px, 100%);
+  max-height: 88vh;
+  background: rgba(10, 16, 34, 0.96);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: 18px;
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65);
+}
+.voice-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.voice-header h2 {
+  margin: 0;
+  font-size: 19px;
+  color: #f8fafc;
+}
+.voice-sub {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: #94a3b8;
+}
+.voice-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.voice-filters, .voice-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.voice-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
+  gap: 10px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.voice-card {
+  background: rgba(18, 28, 54, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: border-color 0.2s, background 0.2s;
+}
+.voice-card.playing {
+  border-color: #38bdf8;
+  background: rgba(14, 42, 74, 0.78);
+}
+.voice-card.approved {
+  border-color: rgba(52, 211, 153, 0.62);
+  background: rgba(12, 42, 44, 0.62);
+}
+.voice-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.voice-name {
+  font-weight: 700;
+  font-size: 14px;
+  color: #f8fafc;
+}
+.voice-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.18);
+  color: #cbd5e1;
+}
+.voice-badge.female { background: rgba(244, 114, 182, 0.18); color: #f9a8d4; }
+.voice-badge.male { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; }
+.voice-vibe {
+  font-size: 12px;
+  color: #a5b4fc;
+}
+.voice-card-actions {
+  display: flex;
+  gap: 6px;
+}
+.voice-card-actions button {
+  flex: 1;
+  font-size: 12px;
+  padding: 6px 8px;
+}
+.voice-card-actions button.approved-btn {
+  background: rgba(16, 185, 129, 0.25);
+  border-color: #34d399;
+  color: #a7f3d0;
+}

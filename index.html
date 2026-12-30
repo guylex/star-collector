@@ -24,9 +24,25 @@
       <div class="title-actions">
         <button class="gold" id="enterCosmosBtn">Enter the Cosmos</button>
         <button id="titleLoadBtn">Named Saves</button>
+        <button id="titleVoicesBtn">🎙 Audition 20 Voices</button>
         <button id="titleNewBtn" style="display:none;">New Universe</button>
       </div>
       <div class="title-footer-note">Headphones recommended • 4 Lo-Fi tracks, human-cadence voice narration &amp; real NASA astrophysics</div>
+    </div>
+
+    
+    <!-- Dramatic Earth-to-Sun Launch Telemetry Overlay -->
+    <div class="launch-banner" id="launchBanner">
+      <div class="launch-eyebrow" id="launchEyebrow">SOLAR SYSTEM DEPARTURE</div>
+      <div class="launch-title" id="launchTitle">Leaving Earth • 12,742 km</div>
+      <div class="launch-sub" id="launchSub">150,000,000 km to Our Sun — Hold W / Click to boost or drift smoothly</div>
+      <div class="launch-bar-wrap">
+        <div class="launch-bar-fill" id="launchBarFill" style="width:0%"></div>
+      </div>
+      <div class="launch-actions">
+        <span class="launch-scale" id="launchScale">Scale: 1.0× Earth</span>
+        <button id="skipLaunchBtn" class="mini-btn">Skip to Sun</button>
+      </div>
     </div>
 
     <!-- Always-Visible Live Cosmic Location Indicator -->
@@ -69,6 +85,7 @@
           <button id="openUpgradesBtn">Upgrades &amp; Ship</button>
           <button id="openPhysicsBtn" title="Live Relativistic Travel Physics & Mass Scale Milestones">Physics &amp; Scale</button>
           <button id="openCodexBtn">Codex (<span id="codexCount">0</span>/16)</button>
+          <button id="openVoicesBtn" title="Listen to & approve 20 human narrator voices">🎙 Voices (20)</button>
           <button id="settingsBtn" title="Audio, Voice, Saves & Playtest Settings">⚙ Settings</button>
           <button id="zenBtn" title="Hide UI to simply drift and listen">Zen</button>
         </div>
@@ -106,6 +123,7 @@
           <option value="auto">Auto (Best Natural Voices)</option>
         </select>
         <button id="testVoiceBtn" class="full-btn">Test Narrator Voice</button>
+        <button id="settingsVoicesBtn" class="full-btn primary">🎙 Audition 20 Human Voices</button>
       </div>
 
       <div class="settings-group">
@@ -117,6 +135,9 @@
         <div class="settings-row">
           <button id="simOfflineBtn">Sim Offline +15m</button>
           <button id="warpBtn">Speed: 1×</button>
+        </div>
+        <button id="replayLaunchBtn" class="full-btn">🌍 Replay Earth → Sun Launch</button>
+        <div style="display:none;">
         </div>
       </div>
     </div>
@@ -152,7 +173,7 @@
               <button class="zoom-btn" data-zoom="galaxy">Milky Way</button>
               <button class="zoom-btn" data-zoom="cosmic">Cosmic Web</button>
             </div>
-            <div class="map-hint-chip">Click map to set waypoint • Scroll to zoom</div>
+            <div class="map-hint-chip">Click bright star clusters to set waypoint • Cleared stars vanish</div>
           </div>
           <div class="map-legend">
             <span><i class="dot dot-ship"></i> You</span>
@@ -196,6 +217,33 @@
       </div>
       <div class="drawer-body" id="tabBody"></div>
     </aside>
+
+    
+    <!-- 20 Human Voice Audition & Approval Lab -->
+    <div class="voice-overlay" id="voiceAuditionOverlay">
+      <div class="voice-panel">
+        <div class="voice-header">
+          <div>
+            <h2>🎙 Human Narrator Voice Audition (20 Samples)</h2>
+            <p class="voice-sub">Listen to all 20 studio human voices below and click <b>Approve</b> on the ones you want in Star Collector.</p>
+          </div>
+          <button id="closeVoiceAuditionBtn">Close</button>
+        </div>
+        <div class="voice-toolbar">
+          <div class="voice-filters" id="voiceFilters">
+            <button class="vfilter-btn active-tab-pill" data-filter="all">All (20)</button>
+            <button class="vfilter-btn" data-filter="female">Female (10)</button>
+            <button class="vfilter-btn" data-filter="male">Male (10)</button>
+            <button class="vfilter-btn" data-filter="approved" id="approvedFilterBtn">Approved (0)</button>
+          </div>
+          <div class="voice-toolbar-actions">
+            <button id="stopAuditionBtn">⏹ Stop Audio</button>
+            <button id="copyApprovedBtn" class="primary">Copy Approved List</button>
+          </div>
+        </div>
+        <div class="voice-grid" id="voiceGrid"></div>
+      </div>
+    </div>
 
     <div class="modal-backdrop" id="modalBackdrop">
       <div class="modal-box">
