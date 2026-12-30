@@ -1,3 +1,4 @@
+import { LANGUAGES } from './data/i18n.js';
 import { VOICE_SAMPLES } from './data/voiceSamples.js';
 import { GameState, LY_PER_WORLD_UNIT } from './engine/gameState.js';
 import { CosmicAudio } from './engine/audio.js';
@@ -2100,130 +2101,73 @@ function enterCosmosNow(forceSkipIntro = false) {
   }
 }
 
-// === 20 Human Voice Audition Lab ===
-function saveApprovedVoices() {
-  try {
-    localStorage.setItem(APPROVED_VOICES_KEY, JSON.stringify([...approvedVoices]));
-  } catch (_) {}
-}
-
 function stopAuditionAudio() {
   if (auditionAudio) {
     auditionAudio.pause();
     auditionAudio.currentTime = 0;
     auditionAudio = null;
   }
-  playingVoiceId = null;
-  if (voiceAuditionOpen) renderVoiceAuditionGrid();
 }
 
-function playAuditionVoice(sample) {
-  if (playingVoiceId === sample.id) {
-    stopAuditionAudio();
-    return;
-  }
-  stopAuditionAudio();
-  audio.stopSpeech();
-  auditionAudio = new Audio(sample.file);
-  playingVoiceId = sample.id;
-  auditionAudio.onended = () => {
-    playingVoiceId = null;
-    if (voiceAuditionOpen) renderVoiceAuditionGrid();
-  };
-  auditionAudio.onerror = () => {
-    playingVoiceId = null;
-    if (voiceAuditionOpen) renderVoiceAuditionGrid();
-  };
-  auditionAudio.play().catch(() => {
-    playingVoiceId = null;
-    if (voiceAuditionOpen) renderVoiceAuditionGrid();
-  });
-  renderVoiceAuditionGrid();
-}
+let currentLangCode = localStorage.getItem('star_collector_lang_v1') || 'en-US';
+if (!LANGUAGES[currentLangCode]) currentLangCode = 'en-US';
 
-function toggleVoiceAudition(forceState = null) {
-  voiceAuditionOpen = forceState !== null ? forceState : !voiceAuditionOpen;
-  document.getElementById('voiceAuditionOverlay').classList.toggle('open', voiceAuditionOpen);
-  if (voiceAuditionOpen) {
-    if (settingsOpen) toggleSettings(false);
-    renderVoiceAuditionGrid();
-  } else {
-    stopAuditionAudio();
-  }
-}
-
-function renderVoiceAuditionGrid() {
-  const grid = document.getElementById('voiceGrid');
-  const appBtn = document.getElementById('approvedFilterBtn');
-  if (appBtn) appBtn.textContent = `Approved (${approvedVoices.size})`;
-  const readout = document.getElementById('approvedVoiceReadout');
-  if (readout) {
-    const names = VOICE_SAMPLES.filter((v) => approvedVoices.has(v.id)).map((v) => `${v.name} (${v.gender})`);
-    readout.value = names.length ? names.join(', ') : 'None selected yet — click Approve on your favorite voices below';
-  }
-  if (!grid) return;
-
-  const list = VOICE_SAMPLES.filter((v) => {
-    if (voiceFilter === 'female') return v.gender === 'Female';
-    if (voiceFilter === 'male') return v.gender === 'Male';
-    if (voiceFilter === 'approved') return approvedVoices.has(v.id);
-    return true;
-  });
-
-  if (list.length === 0) {
-    grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#94a3b8;padding:30px;">No voices approved yet. Click <b>▶ Listen</b> and <b>Approve</b> on your favorite voices!</div>';
-    return;
-  }
-
-  grid.innerHTML = list.map((v) => {
-    const isPlaying = playingVoiceId === v.id;
-    const isApproved = approvedVoices.has(v.id);
-    const numStr = String(v.num).padStart(2, '0');
-    return `
-      <div class="voice-card ${isPlaying ? 'playing' : ''} ${isApproved ? 'approved' : ''}">
-        <div class="voice-card-top">
-          <span class="voice-name">#${numStr} ${v.name}</span>
-          <span class="voice-badge ${v.gender.toLowerCase()}">${v.gender}</span>
-        </div>
-        <div class="voice-vibe">${v.vibe}</div>
-        <div class="voice-card-actions">
-          <button class="vplay-btn ${isPlaying ? 'primary' : ''}" data-vid="${v.id}">${isPlaying ? '⏹ Stop' : '▶ Listen'}</button>
-          <button class="vapprove-btn ${isApproved ? 'approved-btn' : ''}" data-vid="${v.id}">${isApproved ? '✓ Approved' : 'Approve'}</button>
-        </div>
-      </div>
-    `;
-  }).join('');
-
-  grid.querySelectorAll('.vplay-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const sample = VOICE_SAMPLES.find((x) => x.id === btn.dataset.vid);
-      if (sample) playAuditionVoice(sample);
-    });
-  });
-  grid.querySelectorAll('.vapprove-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const id = btn.dataset.vid;
-      if (approvedVoices.has(id)) approvedVoices.delete(id);
-      else approvedVoices.add(id);
-      saveApprovedVoices();
-      renderVoiceAuditionGrid();
-    });
-  });
-}
-
-function populateVoiceSelect(voices) {
-  const sel = document.getElementById('voiceSelect');
+function populateLanguageSelect() {
+  const sel = document.getElementById('languageSelect');
   if (!sel) return;
-  const current = sel.value || 'auto';
-  sel.innerHTML = '<option value="auto">Auto (Best Natural Voices)</option>';
-  (voices || []).slice(0, 18).forEach((v) => {
+  sel.innerHTML = '';
+  Object.entries(LANGUAGES).forEach(([code, info]) => {
     const opt = document.createElement('option');
-    opt.value = v.name;
-    const tag = /(Natural|Neural|Online|Enhanced|Premium|Google)/i.test(v.name) ? ' ★' : '';
-    opt.textContent = `${v.name} (${v.lang})${tag}`;
+    opt.value = code;
+    opt.textContent = info.name;
     sel.appendChild(opt);
   });
-  sel.value = current;
+  sel.value = currentLangCode;
+}
+
+function applyLanguage(code) {
+  if (!LANGUAGES[code]) code = 'en-US';
+  currentLangCode = code;
+  try { localStorage.setItem('star_collector_lang_v1', code); } catch (_) {}
+  audio.setLanguage(code);
+  const t = LANGUAGES[code];
+  document.documentElement.lang = code;
+  document.documentElement.dir = t.dir || 'ltr';
+
+  const setText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+  if (!state.lifetimeStars.gt(0)) setText('enterCosmosBtn', t.enter);
+  setText('titleLoadBtn', t.saves);
+  setText('openMapBtn', t.map);
+  setText('openUpgradesBtn', t.ship);
+  setText('openPhysicsBtn', t.physics);
+  setText('settingsBtn', t.settings);
+  setText('zenBtn', t.zen);
+  setText('zenRestoreBtn', t.showHud);
+  setText('settingsLangLabel', t.langLabel);
+  setText('settingsAudioLabel', t.audioLabel);
+  setText('settingsVoiceLabel', t.voiceLabel);
+  setText('testVoiceBtn', `▶ ${t.previewVoice}`);
+  const codexBtn = document.getElementById('openCodexBtn');
+  if (codexBtn) codexBtn.innerHTML = `${t.codex} (<span id="codexCount">${state.discoveredIds.length}</span>/${CODEX_ENTRIES.length})`;
+  const sh = document.querySelector('.settings-header span');
+  if (sh) sh.textContent = t.settingsTitle;
+}
+
+function populateVoiceSelect() {
+  const sel = document.getElementById('voiceSelect');
+  if (!sel) return;
+  const saved = localStorage.getItem('star_collector_voice_v1') || sel.value || 'auto';
+  sel.innerHTML = `
+    <option value="auto">Auto (Alternating Approved 4)</option>
+    <optgroup label="Approved Voices (US English)">
+      ${VOICE_SAMPLES.filter((v) => v.accent === 'US').map((v) => `<option value="${v.id}">${v.label}</option>`).join('')}
+    </optgroup>
+    <optgroup label="British Equivalents (UK English)">
+      ${VOICE_SAMPLES.filter((v) => v.accent === 'UK').map((v) => `<option value="${v.id}">${v.label}</option>`).join('')}
+    </optgroup>
+  `;
+  sel.value = saved;
+  audio.setCustomVoice(sel.value);
 }
 
 let lastFrame = 0;
@@ -2287,41 +2231,6 @@ window.addEventListener('load', () => {
     document.getElementById('titleNewBtn').style.display = 'inline-block';
   }
 
-  const titleVoicesBtn = document.getElementById('titleVoicesBtn');
-  if (titleVoicesBtn) titleVoicesBtn.addEventListener('click', () => toggleVoiceAudition(true));
-  const openVoicesBtn = document.getElementById('openVoicesBtn');
-  if (openVoicesBtn) openVoicesBtn.addEventListener('click', () => toggleVoiceAudition(true));
-  const settingsVoicesBtn = document.getElementById('settingsVoicesBtn');
-  if (settingsVoicesBtn) settingsVoicesBtn.addEventListener('click', () => toggleVoiceAudition(true));
-  const closeVoiceAuditionBtn = document.getElementById('closeVoiceAuditionBtn');
-  if (closeVoiceAuditionBtn) closeVoiceAuditionBtn.addEventListener('click', () => toggleVoiceAudition(false));
-  const stopAuditionBtn = document.getElementById('stopAuditionBtn');
-  if (stopAuditionBtn) stopAuditionBtn.addEventListener('click', stopAuditionAudio);
-  const copyApprovedBtn = document.getElementById('copyApprovedBtn');
-  if (copyApprovedBtn) {
-    copyApprovedBtn.addEventListener('click', () => {
-      const names = VOICE_SAMPLES.filter((v) => approvedVoices.has(v.id)).map((v) => `${v.name} (${v.gender})`);
-      const text = names.length ? `Approved Star Collector Voices: ${names.join(', ')}` : 'No voices approved yet.';
-      const readout = document.getElementById('approvedVoiceReadout');
-      if (readout && names.length) {
-        readout.focus();
-        readout.select();
-        try { document.execCommand('copy'); } catch (_) {}
-      }
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).catch(() => {});
-      }
-      copyApprovedBtn.textContent = names.length ? `✓ Copied (${names.length})` : 'None Selected';
-      setTimeout(() => { copyApprovedBtn.textContent = 'Copy Approved List'; }, 1800);
-    });
-  }
-  document.querySelectorAll('.vfilter-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      voiceFilter = btn.dataset.filter;
-      document.querySelectorAll('.vfilter-btn').forEach((b) => b.classList.toggle('active-tab-pill', b === btn));
-      renderVoiceAuditionGrid();
-    });
-  });
   const skipLaunchBtn = document.getElementById('skipLaunchBtn');
   if (skipLaunchBtn) skipLaunchBtn.addEventListener('click', () => finishEarthIntro(true));
   const replayLaunchBtn = document.getElementById('replayLaunchBtn');
@@ -2504,10 +2413,36 @@ window.addEventListener('load', () => {
 
   document.getElementById('voiceSelect').addEventListener('change', (e) => {
     audio.setCustomVoice(e.target.value);
+    try { localStorage.setItem('star_collector_voice_v1', e.target.value); } catch (_) {}
   });
+  const langSel = document.getElementById('languageSelect');
+  if (langSel) {
+    populateLanguageSelect();
+    applyLanguage(currentLangCode);
+    langSel.addEventListener('change', (e) => {
+      applyLanguage(e.target.value);
+    });
+  }
+  populateVoiceSelect();
+
   document.getElementById('testVoiceBtn').addEventListener('click', () => {
     audio.unlock();
-    audio.speak('Welcome to the Orion Spur. Every light-year you glide across these stars would take Voyager 1 more than seventeen thousand years to cross.', true, true);
+    stopAuditionAudio();
+    const chosenId = document.getElementById('voiceSelect')?.value || 'auto';
+    const isEnglish = currentLangCode.startsWith('en');
+    if (isEnglish) {
+      let sample = VOICE_SAMPLES.find((v) => v.id === chosenId);
+      if (!sample) {
+        const wantAccent = currentLangCode === 'en-GB' ? 'UK' : 'US';
+        const pool = VOICE_SAMPLES.filter((v) => v.accent === wantAccent && (audio.voiceMode === 'alternate' || v.gender === audio.voiceMode));
+        sample = pool[Math.floor(Math.random() * pool.length)] || VOICE_SAMPLES[0];
+      }
+      auditionAudio = new Audio(sample.file);
+      auditionAudio.play().catch(() => {});
+    } else {
+      const greeting = (LANGUAGES[currentLangCode] && LANGUAGES[currentLangCode].greeting) || LANGUAGES['en-US'].greeting;
+      audio.speak(greeting, true, true);
+    }
   });
 
   const setZen = (val) => {

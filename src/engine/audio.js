@@ -83,6 +83,7 @@ export class CosmicAudio {
     this.voiceEnabled = true;
     this.voiceMode = 'alternate'; // 'alternate' | 'female' | 'male'
     this.customVoiceName = 'auto';
+    this.languageCode = 'en-US';
     this.nextGender = 'female';
     this.speechQueue = [];
     this.isSpeaking = false;
@@ -132,6 +133,11 @@ export class CosmicAudio {
     this.customVoiceName = name || 'auto';
   }
 
+  setLanguage(langCode) {
+    this.languageCode = langCode || 'en-US';
+    this.stopSpeech();
+  }
+
   _voiceHumanScore(v, desiredGender = null) {
     let s = 0;
     const n = v.name || '';
@@ -162,14 +168,26 @@ export class CosmicAudio {
   }
 
   pickHumanVoice(desiredGender) {
-    const enVoices = this.getRankedEnglishVoices();
-    if (!enVoices.length) return null;
+    if (!this.voices.length) return null;
+    const targetLang = this.languageCode || 'en-US';
+    const baseLang = targetLang.split('-')[0].toLowerCase();
+
+    // Respect approved persona gender/accent if user picked one of the 8 curated options
+    let effGender = desiredGender;
+    let effLocale = targetLang;
     if (this.customVoiceName && this.customVoiceName !== 'auto') {
-      const exact = enVoices.find((v) => v.name === this.customVoiceName);
-      if (exact) return exact;
+      if (/^(leda|despina)/i.test(this.customVoiceName)) effGender = 'female';
+      else if (/^(algieba|umbriel)/i.test(this.customVoiceName)) effGender = 'male';
+      if (/_uk$/i.test(this.customVoiceName) && baseLang === 'en') effLocale = 'en-GB';
+      else if (/_us$/i.test(this.customVoiceName) && baseLang === 'en') effLocale = 'en-US';
     }
-    const sorted = [...enVoices].sort((a, b) => this._voiceHumanScore(b, desiredGender) - this._voiceHumanScore(a, desiredGender));
-    return sorted[0] || enVoices[0];
+
+    const exactLocalePool = this.voices.filter((v) => (v.lang || '').toLowerCase().replace('_', '-') === effLocale.toLowerCase());
+    const langPool = this.voices.filter((v) => (v.lang || '').toLowerCase().startsWith(baseLang));
+    const pool = exactLocalePool.length ? exactLocalePool : (langPool.length ? langPool : this.voices);
+
+    const sorted = [...pool].sort((a, b) => this._voiceHumanScore(b, effGender) - this._voiceHumanScore(a, effGender));
+    return sorted[0] || pool[0];
   }
 
   // Natural sentence chunking prevents flat robotic monotone delivery
