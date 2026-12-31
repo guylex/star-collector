@@ -80,9 +80,15 @@
             <span id="goalReadout">0 / 1,000 M☉</span>
           </div>
           <div class="milestone-line" id="milestoneLine">Next Scale Milestone: Our Sun (1 M☉)</div>
+          <div class="scale-bar-wrap" id="scaleMilestoneWrap"><div class="scale-bar-fill" id="scaleMilestoneFill" style="width:0%"></div></div>
+          <div class="next-goal-wrap" id="nextGoalWrap">
+            <div class="next-goal-text" id="nextGoalText">Next Unlock: Gravitational Lantern Lv 1 (0 / 22 M☉)</div>
+            <div class="mini-bar" style="margin-top:3px;"><div class="mini-bar-fill" id="nextGoalFill" style="width:0%"></div></div>
+          </div>
         </div>
         <div class="rate-row">
           <div class="pill" id="playStatePill">Drifting Passive (1.25×)</div>
+          <div class="pill chain-pill" id="chainPill" style="display:none;">✦ 2× Chain</div>
           <div class="pill" id="rateReadout">Online: 0 M☉/s | Offline: 0 M☉/s</div>
           <button id="overchargeBtn" disabled>Overcharge: 0m 0s</button>
         </div>
@@ -115,12 +121,18 @@
       </div>
 
       <div class="settings-group">
-        <div class="section-label" id="settingsAudioLabel">Lo-Fi Soundscape</div>
+        <div class="section-label" id="settingsAudioLabel">Brown Noise &amp; Lo-Fi Mixer</div>
         <div class="settings-row">
-          <button id="lofiBtn">Lo-Fi: On</button>
+          <button id="lofiBtn">Soundscape: On</button>
           <button id="chimesBtn">Chimes: On</button>
         </div>
-        <button id="trackBtn" class="full-btn">Track: Gravity's Gentle Pull (Switch)</button>
+        <div class="mixer-grid">
+          <label class="mixer-row"><span>Brown Noise Base</span><input type="range" id="brownNoiseSlider" min="0" max="100" value="58" /></label>
+          <label class="mixer-row"><span>Lo-Fi Chords</span><input type="range" id="musicVolSlider" min="0" max="100" value="42" /></label>
+          <label class="mixer-row"><span>Soft Vinyl Dust</span><input type="range" id="vinylSlider" min="0" max="100" value="22" /></label>
+          <label class="mixer-row"><span>Harvest Chimes</span><input type="range" id="chimeVolSlider" min="0" max="100" value="48" /></label>
+        </div>
+        <button id="trackBtn" class="full-btn">Track: Warm Rhodes &amp; Brown Noise (Switch)</button>
       </div>
 
       <div class="settings-group">
@@ -138,6 +150,16 @@
           <option value="auto">Auto (Best Natural Voices)</option>
         </select>
         <button id="testVoiceBtn" class="full-btn">▶ Preview Selected Voice</button>
+      </div>
+
+      <div class="settings-group">
+        <div class="section-label">Mobile Steering Controls</div>
+        <select id="mobileControlSelect" class="voice-select" title="Choose how to steer on phones & tablets">
+          <option value="joystick">Thumb Joystick (Compact)</option>
+          <option value="tilt">Tilt to Steer (Gyroscope)</option>
+          <option value="drag">Touch Drag (Classic)</option>
+        </select>
+        <button id="calibrateTiltBtn" class="full-btn" style="margin-top:6px;">◎ Calibrate Neutral Tilt</button>
       </div>
 
       <div class="settings-group">
@@ -174,6 +196,13 @@
     <button class="zen-restore" id="zenRestoreBtn">Show HUD</button>
 
     
+    <!-- Compact Mobile Virtual Thumb Joystick & Tilt Calibration Pill -->
+    <div class="mobile-joystick" id="mobileJoystick" aria-label="Ship steering joystick">
+      <div class="joystick-ring"></div>
+      <div class="joystick-stick" id="joystickStick"></div>
+    </div>
+    <button class="tilt-status-pill" id="tiltStatusPill" title="Tap to re-center your neutral phone angle">◎ Level Tilt</button>
+
     <div class="flight-zoom-pill zen-hidden" id="flightZoomPill" title="Zoom camera out to see wider sectors while flying (Scroll wheel or - / +)">
       <button id="zoomOutBtn" title="Zoom Out (-)">−</button>
       <span id="zoomReadout">1.0×</span>
@@ -209,8 +238,11 @@
               <button class="zoom-btn active-tab-pill" data-zoom="local">Local Sky</button>
               <button class="zoom-btn" data-zoom="galaxy">Milky Way</button>
               <button class="zoom-btn" data-zoom="cosmic">Cosmic Web</button>
+              <button id="mapZoomOutBtn" class="map-step-zoom" title="Zoom Out">−</button>
+              <button id="mapZoomInBtn" class="map-step-zoom" title="Zoom In">+</button>
             </div>
-            <div class="map-hint-chip">Click map to plot multi-waypoint route • Scroll to zoom • Clear sectors to 100%</div>
+            <button id="mapTopCloseBtn" class="map-top-close" title="Exit Star Map (M / Esc)">✕ Exit Map</button>
+            <div class="map-hint-chip">Tap/click to plot waypoints • Pinch or scroll to zoom • Clear sectors to 100%</div>
           </div>
           <div class="map-legend">
             <span><i class="dot dot-ship"></i> You</span>

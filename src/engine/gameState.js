@@ -33,16 +33,22 @@ export class GameState {
     this.ruleIndex = 0;
     this.primordialLevels = {};
 
-    this.fullUniverseUnlocked = false;
+    this.fullUniverseUnlocked = true;
     this.freeCapReachedNotified = false;
     this.observableFinaleShown = false;
 
     this.upgradeLevels = {};
     this.discoveredIds = [];
     this.narratedCodexIds = [];
+    this.pendingNarrationIds = [];
+    this.lastAutoNarrationAt = 0;
     this.reachedMilestones = [];
 
     this.collectedStarIds = new Set();
+    this.clearedSectorIds = new Set();
+    this.chainCount = 0;
+    this.chainTimer = 0;
+    this.slingshotTimer = 0;
     this.regionCounts = {};
     this.physicalStarsCount = 0;
     this.gasCloudsCount = 0;
@@ -83,19 +89,77 @@ export class GameState {
     return SHIP_HULLS.find((s) => s.id === this.activeShipId) || SHIP_HULLS[0];
   }
 
-  // Unified live vessel stats so speed & pull upgrades are immediately visible
+  // Cumulative ancestral progression: evolving retains all prior creatures' benefits
+  getEvolutionMastery() {
+    const unlocked = SHIP_HULLS.filter((s) => this.unlockedShips.includes(s.id));
+    if (!unlocked.length) {
+      return {
+        formsCount: 1,
+        baseSpeedMult: 1,
+        basePullMult: 1,
+        baseHarvestMult: 1,
+        ancestralSpeedMult: 1,
+        ancestralPullMult: 1,
+        ancestralHarvestMult: 1,
+        totalSpeedMult: 1,
+        totalPullMult: 1,
+        totalHarvestMult: 1
+      };
+    }
+    let bestSpeed = 1, bestPull = 1, bestHarvest = 1;
+    for (const h of unlocked) {
+      if (h.speedMult > bestSpeed) bestSpeed = h.speedMult;
+      if (h.pullMult > bestPull) bestPull = h.pullMult;
+      if (h.harvestMult > bestHarvest) bestHarvest = h.harvestMult;
+    }
+    const priorForms = Math.max(0, unlocked.length - 1);
+    const ancestralSpeedMult = 1 + priorForms * 0.05;
+    const ancestralPullMult = 1 + priorForms * 0.06;
+    const ancestralHarvestMult = Math.pow(1.15, priorForms);
+    return {
+      formsCount: unlocked.length,
+      baseSpeedMult: bestSpeed,
+      basePullMult: bestPull,
+      baseHarvestMult: bestHarvest,
+      ancestralSpeedMult,
+      ancestralPullMult,
+      ancestralHarvestMult,
+      totalSpeedMult: bestSpeed * ancestralSpeedMult,
+      totalPullMult: bestPull * ancestralPullMult,
+      totalHarvestMult: bestHarvest * ancestralHarvestMult
+    };
+  }
+
+  // Evolving Pilot Fish / Escort School tier based on probe/escort upgrade depth
+  getPilotFishTier() {
+    const totalLvl =
+      this.getUpgradeLevel('solar_probe') +
+      this.getUpgradeLevel('dyson_harvester') +
+      this.getUpgradeLevel('von_neumann') +
+      this.getUpgradeLevel('cluster_anchor') +
+      this.getUpgradeLevel('dark_siphon');
+    if (totalLvl >= 21) return { tier: 5, name: 'Astral Raylings', totalLvl };
+    if (totalLvl >= 13) return { tier: 4, name: 'Lantern Ribbon Eels', totalLvl };
+    if (totalLvl >= 7) return { tier: 3, name: 'Luminous Remoras', totalLvl };
+    if (totalLvl >= 3) return { tier: 2, name: 'Banded Pilot Fish', totalLvl };
+    return { tier: 1, name: 'Starlight Fry', totalLvl };
+  }
+
+  // Unified live vessel stats so speed, pull, and cumulative ancestral evolution bonuses are immediately visible
   getShipStats() {
     const hull = this.getActiveShip();
+    const mastery = this.getEvolutionMastery();
     const thrusterLvl = this.getUpgradeLevel('warp_thrusters');
     const lensLvl = this.getUpgradeLevel('sweep_lens');
     const thrusterMult = 1 + thrusterLvl * 0.14;
-    const speedMult = hull.speedMult * thrusterMult;
+    const speedMult = mastery.totalSpeedMult * thrusterMult;
     const maxSpeed = 260 * speedMult;
     const voidSpeed = maxSpeed * 1.25;
     const accel = 385 * speedMult;
-    const pullRadius = (92 + lensLvl * 8) * hull.pullMult;
+    const pullRadius = (92 + lensLvl * 8) * mastery.totalPullMult;
     return {
       hull,
+      mastery,
       thrusterLvl,
       lensLvl,
       speedMult,
@@ -103,6 +167,7 @@ export class GameState {
       voidSpeed,
       accel,
       pullRadius,
+      harvestMult: mastery.totalHarvestMult,
       lyPerSecond: maxSpeed * LY_PER_WORLD_UNIT
     };
   }
@@ -157,16 +222,19 @@ export class GameState {
   unlockOrEquipShip(id) {
     const hull = SHIP_HULLS.find((s) => s.id === id);
     if (!hull) return { ok: false };
+    const prevHullId = this.activeShipId;
     if (this.unlockedShips.includes(id)) {
       this.activeShipId = id;
-      return { ok: true, evolved: false, hull };
+      this.save();
+      return { ok: true, evolved: false, prevHullId, hull };
     }
     const cost = BigNum.from(hull.cost);
     if (this.stars.lt(cost)) return { ok: false };
     this.stars = this.stars.sub(cost);
     this.unlockedShips.push(id);
     this.activeShipId = id;
-    return { ok: true, evolved: true, hull };
+    this.save();
+    return { ok: true, evolved: true, prevHullId, hull };
   }
 
   markObjectCollected(objId, regionId, kind = 'star') {
@@ -182,9 +250,25 @@ export class GameState {
   }
 
   shouldAutoNarrate(entryId) {
-    if (this.narratedCodexIds.includes(entryId)) return false;
+    if (!entryId || this.narratedCodexIds.includes(entryId)) return false;
     this.narratedCodexIds.push(entryId);
+    this.lastAutoNarrationAt = Date.now();
     return true;
+  }
+
+  popReadyQueuedNarration(minGapMs = 65000) {
+    if (!this.pendingNarrationIds.length) return null;
+    const now = Date.now();
+    if (this.lastAutoNarrationAt > 0 && (now - this.lastAutoNarrationAt) < minGapMs) return null;
+    while (this.pendingNarrationIds.length) {
+      const nextId = this.pendingNarrationIds.shift();
+      if (!this.narratedCodexIds.includes(nextId)) {
+        this.narratedCodexIds.push(nextId);
+        this.lastAutoNarrationAt = now;
+        return nextId;
+      }
+    }
+    return null;
   }
 
   getUniverseTarget() {
@@ -254,7 +338,57 @@ export class GameState {
       const drag = Math.min(1.0, 0.45 + warpLvl * 0.045);
       mult = mult.mul(drag);
     }
+    const sectorBonus = 1 + this.clearedSectorIds.size * 0.05;
+    mult = mult.mul(sectorBonus);
     return mult;
+  }
+
+  getChainMultiplier() {
+    if (this.chainCount <= 1 || this.chainTimer <= 0) return 1.0;
+    return Math.min(2.2, 1 + (this.chainCount - 1) * 0.04);
+  }
+
+  registerHarvestChain() {
+    this.chainCount = Math.min(50, (this.chainTimer > 0 ? this.chainCount : 0) + 1);
+    this.chainTimer = 4.5;
+    return this.chainCount;
+  }
+
+  triggerSlingshotBoost() {
+    this.slingshotTimer = 6.0;
+  }
+
+  recordSectorCleared(sectorId) {
+    if (!sectorId || this.clearedSectorIds.has(sectorId)) return false;
+    this.clearedSectorIds.add(sectorId);
+    this.save();
+    return true;
+  }
+
+  getNextUnlockGoal() {
+    const currentAct = this.getCurrentAct().id;
+    const actCap = currentAct + (this.fullUniverseUnlocked ? 1 : 0);
+    let best = null;
+    const consider = (kind, name, costBn) => {
+      if (!best || costBn.lt(best.cost)) best = { kind, name, cost: costBn };
+    };
+    for (const h of SHIP_HULLS) {
+      if (this.unlockedShips.includes(h.id)) continue;
+      if ((h.act || 1) > actCap) continue;
+      consider('Hull', h.name, BigNum.from(h.cost));
+    }
+    for (const u of UPGRADES) {
+      if (u.act > actCap) continue;
+      if (u.act > 1 && !this.fullUniverseUnlocked) continue;
+      const lvl = this.getUpgradeLevel(u.id);
+      if (lvl >= u.maxLevel) continue;
+      consider('Upgrade', `${u.name} Lv ${lvl + 1}`, this.getUpgradeCost(u));
+    }
+    if (!best) return null;
+    const curLog = Math.max(0, this.stars.log10());
+    const tgtLog = Math.max(0.01, best.cost.log10());
+    const pct = this.stars.gte(best.cost) ? 100 : Math.min(99, Math.max(2, (this.stars.m / Math.max(1e-9, best.cost.m)) * Math.pow(10, this.stars.e - best.cost.e) * 100));
+    return { ...best, pct: isFinite(pct) ? Math.min(100, Math.max(0, pct)) : Math.min(99, (curLog / tgtLog) * 100) };
   }
 
   // Active ship harvest per star/object — the core driver of Universe #1 progression
@@ -284,9 +418,11 @@ export class GameState {
 
     base = base.mul(this.getGlobalMultiplier());
     base = base.mul(1 + lightLvl * 1.0);
-    base = base.mul(ship.harvestMult);
+    base = base.mul(this.getEvolutionMastery().totalHarvestMult);
     base = base.mul(this.getCodexSetBonus('local'));
     base = base.mul(this.resonance);
+    base = base.mul(this.getChainMultiplier());
+    if (this.slingshotTimer > 0) base = base.mul(2.0);
     if (this.surgeTimer > 0) base = base.mul(2.5);
     if (this.overchargeActive && this.overchargeBank > 0) base = base.mul(1.75);
     return base;
@@ -349,16 +485,15 @@ export class GameState {
   }
 
   checkDiscoveries() {
-    const newlyFound = [];
-    for (const entry of CODEX_ENTRIES) {
-      if (this.discoveredIds.includes(entry.id)) continue;
-      const threshold = entry.unlockMass || entry.unlockStars || '1';
-      if (this.lifetimeStars.gte(BigNum.from(threshold))) {
-        this.discoveredIds.push(entry.id);
-        newlyFound.push(entry);
-      }
-    }
-    return newlyFound;
+    // Spatial-only Codex discovery: facts unlock and narrate ONLY when you physically fly
+    // to a Codex landmark in the universe (never auto-playing passively from mass gain).
+    return [];
+  }
+
+  discoverCodexLandmark(entryId) {
+    if (!entryId || this.discoveredIds.includes(entryId)) return false;
+    this.discoveredIds.push(entryId);
+    return true;
   }
 
   registerActiveInput(boost = 0.06) {
@@ -479,6 +614,8 @@ export class GameState {
     const maxAct = currentAct + (this.fullUniverseUnlocked ? 1 : 0);
     let best = null;
     let bestCost = null;
+    let bestIsShip = false;
+
     for (const u of UPGRADES) {
       if (u.act > maxAct) continue;
       if (u.act > 1 && !this.fullUniverseUnlocked) continue;
@@ -488,9 +625,29 @@ export class GameState {
       if (this.stars.gte(cost) && (!bestCost || cost.lt(bestCost))) {
         best = u;
         bestCost = cost;
+        bestIsShip = false;
       }
     }
-    if (best && this.buyUpgrade(best.id)) return best;
+
+    // Also allow Auto-Buy to evolve to the next affordable creature (triggers metamorphosis animation!)
+    for (const h of SHIP_HULLS) {
+      if ((h.act || 1) > maxAct) continue;
+      if (this.unlockedShips.includes(h.id)) continue;
+      const cost = BigNum.from(h.cost);
+      if (this.stars.gte(cost) && (!bestCost || cost.lt(bestCost))) {
+        best = h;
+        bestCost = cost;
+        bestIsShip = true;
+      }
+    }
+
+    if (!best) return null;
+    if (bestIsShip) {
+      const res = this.unlockOrEquipShip(best.id);
+      if (res.ok) return { ...best, _isEvolution: true, prevHullId: res.prevHullId };
+      return null;
+    }
+    if (this.buyUpgrade(best.id)) return best;
     return null;
   }
 
@@ -499,7 +656,7 @@ export class GameState {
     const presets = {
       act1: {
         name: 'Act 1: Orion Spur',
-        stars: '35', lifetime: '60', dm: '0', st: '0', full: false,
+        stars: '35', lifetime: '60', dm: '0', st: '0', full: true,
         hull: 'crescent', ships: ['dart', 'crescent'],
         upgrades: { sweep_lens: 3, warp_thrusters: 2, solar_probe: 3 },
         pos: { x: 180, y: -120 }
@@ -549,6 +706,13 @@ export class GameState {
     this.autoBuyUnlocked = Boolean(p.full);
     this.autoPilotEnabled = Boolean(p.full);
     this.autoBuyEnabled = false;
+    // Playtest jump helper: mark Codex entries up to the jumped Act as discovered (no auto-narration)
+    const _actNum = this.getCurrentAct().id;
+    for (const _e of CODEX_ENTRIES) {
+      if ((_e.act || 1) <= _actNum && !this.discoveredIds.includes(_e.id)) {
+        this.discoveredIds.push(_e.id);
+      }
+    }
     this.save();
     return p;
   }
@@ -571,6 +735,11 @@ export class GameState {
       this.resonance = Math.max(1.0, this.resonance - dt * 0.1);
     }
     if (this.surgeTimer > 0) this.surgeTimer = Math.max(0, this.surgeTimer - dt);
+    if (this.slingshotTimer > 0) this.slingshotTimer = Math.max(0, this.slingshotTimer - dt);
+    if (this.chainTimer > 0) {
+      this.chainTimer = Math.max(0, this.chainTimer - dt);
+      if (this.chainTimer <= 0) this.chainCount = 0;
+    }
     if (this.overchargeActive) {
       this.overchargeBank = Math.max(0, this.overchargeBank - dt);
       if (this.overchargeBank <= 0) this.overchargeActive = false;
@@ -599,6 +768,7 @@ export class GameState {
       narratedCodexIds: this.narratedCodexIds,
       reachedMilestones: this.reachedMilestones,
       collectedStarIds: Array.from(this.collectedStarIds),
+      clearedSectorIds: Array.from(this.clearedSectorIds),
       regionCounts: this.regionCounts,
       physicalStarsCount: this.physicalStarsCount,
       gasCloudsCount: this.gasCloudsCount,
@@ -630,12 +800,13 @@ export class GameState {
     this.universeCycle = data.universeCycle || 1;
     this.ruleIndex = data.ruleIndex || 0;
     this.primordialLevels = data.primordialLevels || {};
-    this.fullUniverseUnlocked = Boolean(data.fullUniverseUnlocked);
+    this.fullUniverseUnlocked = true;
     this.upgradeLevels = data.upgradeLevels || {};
     this.discoveredIds = Array.isArray(data.discoveredIds) ? data.discoveredIds : [];
     this.narratedCodexIds = Array.isArray(data.narratedCodexIds) ? data.narratedCodexIds : [...this.discoveredIds];
     this.reachedMilestones = Array.isArray(data.reachedMilestones) ? data.reachedMilestones : [];
     this.collectedStarIds = new Set(Array.isArray(data.collectedStarIds) ? data.collectedStarIds : []);
+    this.clearedSectorIds = new Set(Array.isArray(data.clearedSectorIds) ? data.clearedSectorIds : []);
     this.regionCounts = data.regionCounts || {};
     this.physicalStarsCount = data.physicalStarsCount || this.collectedStarIds.size;
     this.gasCloudsCount = data.gasCloudsCount || 0;

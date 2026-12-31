@@ -10,16 +10,16 @@ export const ACTS = [
 ];
 
 export const SHIP_HULLS = [
-  { id: 'dart', act: 1, name: 'Voyager Dart', cost: '0', pullMult: 1.0, speedMult: 1.0, harvestMult: 1.0, desc: 'Minimalist deep-space diamond probe (Starter Hull).' },
-  { id: 'crescent', act: 1, name: 'Solar-Sail Crescent', cost: '180', pullMult: 1.2, speedMult: 1.15, harvestMult: 1.25, desc: 'Luminous curved solar wings (+15% cruise speed, +20% pull radius, ×1.25 harvest).' },
-  { id: 'lantern', act: 1, name: 'Astral Lantern Ring', cost: '750', pullMult: 1.35, speedMult: 1.3, harvestMult: 1.6, desc: 'Floating geometric halo craft (+30% cruise speed, +35% pull radius, ×1.6 harvest).' },
-  { id: 'manta', act: 2, name: 'Nebula Manta', cost: '2.5e4', pullMult: 1.5, speedMult: 1.48, harvestMult: 2.4, desc: 'Sweeping cosmic manta with twin plasma wakes (+48% speed, ×2.4 active harvest).' },
-  { id: 'astrolabe', act: 2, name: 'Celestial Astrolabe', cost: '8e7', pullMult: 1.68, speedMult: 1.68, harvestMult: 4.2, desc: 'Crystalline core with orbiting golden rings (+68% speed, ×4.2 active mass siphon).' },
-  { id: 'valkyrie', act: 3, name: 'Pulsar Valkyrie', cost: '2.5e11', pullMult: 1.88, speedMult: 1.9, harvestMult: 8.0, desc: 'Relativistic twin-lance needle with pulsar corona (+90% speed, ×8.0 active harvest).' },
-  { id: 'sovereign', act: 3, name: 'Quasar Sovereign', cost: '8e13', pullMult: 2.1, speedMult: 2.12, harvestMult: 16.0, desc: 'Accretion-disk crown vessel with polar relativistic jets (+112% speed, ×16 harvest).' },
-  { id: 'leviathan', act: 4, name: 'Void Leviathan', cost: '4e16', pullMult: 2.35, speedMult: 2.35, harvestMult: 35.0, desc: 'Tri-ring dark-matter hull gliding effortlessly across cosmic supervoids (×35 harvest).' },
-  { id: 'weaver', act: 4, name: 'Filament Weaver', cost: '8e19', pullMult: 2.65, speedMult: 2.6, harvestMult: 80.0, desc: 'Hyper-lattice geometric starcraft spun from golden cosmic web filaments (×80 harvest).' },
-  { id: 'singularity_ark', act: 5, name: 'Horizon Singularity Ark', cost: '1.5e22', pullMult: 3.0, speedMult: 2.9, harvestMult: 200.0, desc: 'Ultimate pre-Big Bang vessel crowned by an event horizon and orbiting galaxies (×200 harvest).' }
+  { id: 'dart', act: 1, name: 'Moon Jellyfish', cost: '0', pullMult: 1.0, speedMult: 1.0, harvestMult: 1.0, desc: 'Delicate bioluminescent jellyfish pulsing gently through nearby starlight (Starter Form).' },
+  { id: 'crescent', act: 1, name: 'Firefly Squid', cost: '180', pullMult: 1.2, speedMult: 1.15, harvestMult: 1.25, desc: 'Sleek luminous squid with fluttering mantle fins (+15% speed, +20% pull, ×1.25 harvest).' },
+  { id: 'lantern', act: 1, name: 'Celestial Sea Turtle', cost: '750', pullMult: 1.35, speedMult: 1.3, harvestMult: 1.6, desc: 'Ancient star-shelled sea turtle with sweeping flippers & golden scute veins (+30% speed, ×1.6 harvest).' },
+  { id: 'manta', act: 2, name: 'Spotted Eagle Ray', cost: '2.5e4', pullMult: 1.5, speedMult: 1.48, harvestMult: 2.4, desc: 'Graceful diamond-winged ray gliding on cosmic currents (+48% speed, ×2.4 harvest).' },
+  { id: 'astrolabe', act: 2, name: 'Giant Manta Ray', cost: '8e7', pullMult: 1.68, speedMult: 1.68, harvestMult: 4.2, desc: 'Vast undulating wingspan funneling starlight into its luminous wake (+68% speed, ×4.2 harvest).' },
+  { id: 'valkyrie', act: 3, name: 'Starlight Orca', cost: '2.5e11', pullMult: 1.88, speedMult: 1.9, harvestMult: 8.0, desc: 'Sculpted deep-space orca with glowing nebula saddle markings (+90% speed, ×8.0 harvest).' },
+  { id: 'sovereign', act: 3, name: 'Celestial Whale Shark', cost: '8e13', pullMult: 2.1, speedMult: 2.12, harvestMult: 16.0, desc: 'Gentle filter-feeding giant patterned in glowing constellation spots (+112% speed, ×16 harvest).' },
+  { id: 'leviathan', act: 4, name: 'Humpback Whale', cost: '4e16', pullMult: 2.35, speedMult: 2.35, harvestMult: 35.0, desc: 'Long sweeping pectoral fins carving tranquil arcs across cosmic supervoids (×35 harvest).' },
+  { id: 'weaver', act: 4, name: 'Blue Whale', cost: '8e19', pullMult: 2.65, speedMult: 2.6, harvestMult: 80.0, desc: 'Immense cerulean titan gliding in slow-motion tail sweeps through galaxy clusters (×80 harvest).' },
+  { id: 'singularity_ark', act: 5, name: 'Astral Leviathan', cost: '1.5e22', pullMult: 3.0, speedMult: 2.9, harvestMult: 200.0, desc: 'Ultimate celestial whale carrying a swirling spiral galaxy along its luminous spine (×200 harvest).' }
 ];
 
 export const UPGRADES = [

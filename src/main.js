@@ -1,8 +1,9 @@
 import { LANGUAGES } from './data/i18n.js';
 import { VOICE_SAMPLES, CODEX_AUDIO, MUSIC_TRACKS } from './data/voiceSamples.js';
+import { BigNum } from './engine/bignum.js';
 import { GameState, LY_PER_WORLD_UNIT } from './engine/gameState.js';
 import { CosmicAudio } from './engine/audio.js';
-import { CODEX_ENTRIES, CODEX_SETS, MASS_MILESTONES, PHYSICS_SOURCES, TELESCOPE_IMAGES } from './data/codex.js';
+import { CODEX_ENTRIES, CODEX_SETS, MASS_MILESTONES, PHYSICS_SOURCES, TELESCOPE_IMAGES, PLANET_IMAGES } from './data/codex.js';
 import { UPGRADES, SHIP_HULLS, COSMOLOGICAL_RULES, PRIMORDIAL_UPGRADES } from './data/upgrades.js';
 import { COSMIC_REGIONS, OFFLINE_DESTINATIONS, getRegionAt, getObjectsInCell, isVoidAt, CELL_SIZE, SECTOR_SIZE, getSectorCoords, getSectorStats } from './data/regions.js';
 
@@ -22,6 +23,13 @@ let currentRegionId = 'orion_spur';
 let regionBannerTimer = null;
 let waypoints = [];
 let camZoom = 1.0;
+let speedZoomFactor = 1.0;
+let liveSpeedPx = 0;
+let lastSectorKey = null;
+let autoPilotTarget = null;
+let autoPilotAim = null;
+let autoPilotCommitTimer = 0;
+let shipAngVel = 0;
 let targetCamZoom = 1.0;
 let clearedSectors = new Set();
 let lastSectorId = null;
@@ -36,6 +44,49 @@ let earthIntro = {
   sunHarvestT: 0,
   boost: 0
 };
+
+// Cinematic bioluminescent evolution metamorphosis state (manual & auto-buy)
+const evolutionAnim = {
+  active: false,
+  t: 0,
+  duration: 2.8,
+  fromId: 'dart',
+  toId: 'dart',
+  toName: ''
+};
+
+function startEvolutionAnimation(fromId, newHull) {
+  if (!newHull) return;
+  evolutionAnim.active = true;
+  evolutionAnim.t = 0;
+  evolutionAnim.duration = 2.8;
+  evolutionAnim.fromId = fromId || newHull.id;
+  evolutionAnim.toId = newHull.id;
+  evolutionAnim.toName = newHull.name;
+  upgradeGlowPulse = 1.4;
+  // Bioluminescent metamorphosis stardust bloom around the creature
+  for (let i = 0; i < 42; i++) {
+    const a = (i / 42) * Math.PI * 2 + Math.random() * 0.25;
+    const sp = 35 + Math.random() * 145;
+    particles.push({
+      x: ship.x + Math.cos(a) * 14,
+      y: ship.y + Math.sin(a) * 14,
+      vx: Math.cos(a) * sp,
+      vy: Math.sin(a) * sp,
+      r: 1.4 + Math.random() * 2.6,
+      color: i % 3 === 0 ? '#fde68a' : (i % 3 === 1 ? '#bae6fd' : '#c4b5fd'),
+      life: 1.35 + Math.random() * 0.7
+    });
+  }
+  floaters.push({
+    x: ship.x,
+    y: ship.y - 46,
+    vy: -22,
+    text: `✦ Evolved: ${newHull.name}`,
+    color: '#fde68a',
+    life: 2.6
+  });
+}
 
 // 20 Human Voice Audition state
 const APPROVED_VOICES_KEY = 'star_collector_approved_voices_v1';
@@ -101,7 +152,7 @@ function tryRestoreLiveSession() {
       cam.y = Number(snap.cam.y) || ship.y;
     }
     waypoints = Array.isArray(snap.waypoints) ? snap.waypoints : [];
-    if (snap.camZoom) { camZoom = targetCamZoom = Math.max(0.28, Math.min(1.35, Number(snap.camZoom) || 1.0)); }
+    if (snap.camZoom) { camZoom = targetCamZoom = Math.max(0.06, Math.min(1.45, Number(snap.camZoom) || 1.0)); }
 
     document.getElementById('titleCurtain').classList.add('hidden');
     if (snap.earthIntro && snap.earthIntro.active) {
@@ -132,7 +183,7 @@ function tryRestoreLiveSession() {
 let canvas, ctx, mapCanvas, mapCtx;
 let width = 1000, height = 650;
 
-const BACKDROP_KEYS = ['backdrop', 'helix', 'pillars', 'horsehead', 'crab', 'sombrero', 'andromeda', 'cosmic_web'];
+const BACKDROP_KEYS = Object.keys(TELESCOPE_IMAGES);
 const backdropImgs = {};
 const backdropReady = {};
 BACKDROP_KEYS.forEach((k) => {
@@ -151,17 +202,24 @@ let droneFleet = [];
 let mapPinCollectorMode = false;
 let lastMapLiveRedraw = 0;
 
+const REGION_BACKDROP_POOLS = {
+  orion_spur:         ['backdrop', 'orion_nebula_nasa', 'carina_cliffs', 'horsehead', 'southern_ring', 'ring_nebula_m57'],
+  perseus_arm:        ['pillars', 'carina_cliffs', 'veil_nebula', 'butterfly_nebula', 'crab'],
+  sagittarius_arm:    ['lagoon_nebula', 'tarantula_nebula', 'horsehead', 'helix', 'pillars'],
+  scutum_centaurus:   ['crab', 'veil_nebula', 'butterfly_nebula', 'centaurus_a', 'sombrero'],
+  galactic_core:      ['centaurus_a', 'sombrero', 'crab', 'tarantula_nebula', 'carina_cliffs'],
+  norma_outer:        ['helix', 'southern_ring', 'ring_nebula_m57', 'veil_nebula', 'backdrop'],
+  andromeda_bridge:   ['andromeda', 'whirlpool_m51', 'sombrero', 'cartwheel_galaxy', 'antennae_galaxies'],
+  intergalactic_void: ['stephans_quintet', 'antennae_galaxies', 'cartwheel_galaxy', 'whirlpool_m51', 'andromeda'],
+  cosmic_web:         ['deep_field_jwst', 'hubble_deep_field', 'cosmic_web', 'stephans_quintet', 'cartwheel_galaxy']
+};
+
 function pickBackdropKeyForPos(wx, wy) {
   const reg = getRegionAt(wx, wy);
   const { sx, sy } = getSectorCoords(wx, wy);
-  const h = Math.abs((sx * 7 + sy * 13 + sx * sy * 3) % 8);
-  if (reg.id === 'cosmic_web') return (h % 2 === 0) ? 'cosmic_web' : 'andromeda';
-  if (reg.id === 'andromeda_bridge' || reg.id === 'intergalactic_void') return (h % 2 === 0) ? 'andromeda' : 'sombrero';
-  if (reg.id === 'scutum_centaurus' || reg.id === 'galactic_core') return (h % 2 === 0) ? 'crab' : 'sombrero';
-  if (reg.id === 'perseus_arm') return (h % 2 === 0) ? 'pillars' : 'horsehead';
-  if (reg.id === 'sagittarius_arm') return (h % 2 === 0) ? 'horsehead' : 'helix';
-  if (reg.id === 'norma_outer') return (h % 2 === 0) ? 'helix' : 'backdrop';
-  return BACKDROP_KEYS[h] || 'backdrop';
+  const pool = REGION_BACKDROP_POOLS[reg.id] || BACKDROP_KEYS;
+  const h = Math.abs(sx * 7 + sy * 13 + sx * sy * 3);
+  return pool[h % pool.length] || 'backdrop';
 }
 
 const ship = { x: 0, y: 0, vx: 0, vy: 0, angle: -Math.PI / 2 };
@@ -209,17 +267,28 @@ function triggerShipUpgradeFX(label, color = '#fde68a') {
 }
 
 function spawnLandmarks() {
-  const placements = [
-    { id: 'orion_nebula', x: 340, y: -210 },
-    { id: 'crab_nebula', x: -390, y: -880 },
-    { id: 'pillars_creation', x: 260, y: 940 },
-    { id: 'sagittarius_a', x: 120, y: 1850 },
-    { id: 'andromeda', x: 1850, y: -2350 },
-    { id: 'm87_powehi', x: -2600, y: -3300 }
-  ];
-  landmarks = placements.map((p) => {
-    const entry = CODEX_ENTRIES.find((e) => e.id === p.id) || CODEX_ENTRIES[0];
-    return { entry, x: p.x, y: p.y, r: 26, inspectedCooldown: 0 };
+  // Spread ALL 40 Codex entries as physical, discoverable landmarks across 5 expanding cosmic rings
+  // so every narration is earned by flying through the universe (8 landmarks per Act ring).
+  const ringRadii = {
+    1: [580, 3200],     // Wide Orion Spur & nearby stars/nebulae (uncluttered start)
+    2: [3700, 7600],    // Milky Way Spiral Arms & Galactic Core
+    3: [8400, 14200],   // Local Group & Neighboring Galaxies
+    4: [15400, 22600],  // Superclusters & Cosmic Web Filaments
+    5: [24000, 34000]   // Deep Cosmic Dawn & Observable Horizon
+  };
+  const actCounters = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  landmarks = CODEX_ENTRIES.map((entry, idx) => {
+    const act = entry.act || 1;
+    const slot = actCounters[act] || 0;
+    actCounters[act] = slot + 1;
+    const [rMin, rMax] = ringRadii[act] || [580, 3200];
+    const frac = slot / 7;
+    const radius = rMin + (rMax - rMin) * frac;
+    // Golden-angle spiral distribution so every landmark feels like an intentional voyage
+    const angle = (slot * 2.399963) + (act * 1.18) - 0.4;
+    const x = Math.round(Math.cos(angle) * radius);
+    const y = Math.round(Math.sin(angle) * radius);
+    return { entry, x, y, r: 28, inspectedCooldown: 0 };
   });
 }
 
@@ -252,6 +321,7 @@ function toggleSettings(force = null) {
   document.getElementById('settingsPopover').classList.toggle('open', settingsOpen);
   document.getElementById('settingsBtn').classList.toggle('active-tab-pill', settingsOpen);
   if (settingsOpen) closeDrawer();
+  if (typeof syncMobileControlsVisibility === 'function') syncMobileControlsVisibility();
 }
 
 function openDrawer(tab) {
@@ -259,6 +329,7 @@ function openDrawer(tab) {
   drawerOpen = true;
   toggleSettings(false);
   document.getElementById('sideDrawer').classList.add('open');
+  if (typeof syncMobileControlsVisibility === 'function') syncMobileControlsVisibility();
   syncTabButtons();
   renderSidePanel();
 }
@@ -266,12 +337,14 @@ function openDrawer(tab) {
 function closeDrawer() {
   drawerOpen = false;
   document.getElementById('sideDrawer').classList.remove('open');
+  if (typeof syncMobileControlsVisibility === 'function') syncMobileControlsVisibility();
   syncTabButtons();
 }
 
 function toggleMap(forceState = null) {
   mapOpen = forceState !== null ? forceState : !mapOpen;
   document.getElementById('mapOverlay').classList.toggle('open', mapOpen);
+  if (typeof syncMobileControlsVisibility === 'function') syncMobileControlsVisibility();
   if (mapOpen) {
     closeDrawer();
     toggleSettings(false);
@@ -293,6 +366,11 @@ function checkCurrentSectorCleared(wx, wy) {
   const st = getSectorStats(sx, sy, state.collectedStarIds);
   if (st.cleared && !clearedSectors.has(st.id)) {
     clearedSectors.add(st.id);
+    const newlyAwarded = state.recordSectorCleared(st.id);
+    if (newlyAwarded) {
+      shockwaves.push({ x: ship.x, y: ship.y, r: 20, maxR: 280, life: 1.25, color: '#34d399' });
+      floaters.push({ x: ship.x, y: ship.y - 34, text: `✓ Sector ${st.code} Cleared! +5% Permanent Yield`, color: '#6ee7b7', life: 2.5 });
+    }
     const el = document.getElementById('regionTransition');
     document.getElementById('rtEyebrow').textContent = 'SECTOR 100% CLEARED';
     document.getElementById('rtName').textContent = `✓ Sector ${st.code}`;
@@ -473,8 +551,8 @@ function renderSidePanel() {
           <div class="stat-v gold">${Math.round(stats.pullRadius)} px</div>
         </div>
         <div class="stat-cell">
-          <div class="stat-k">Hull Harvest Bonus</div>
-          <div class="stat-v">×${stats.hull.harvestMult.toFixed(2)} Mass</div>
+          <div class="stat-k">Cumulative Harvest (${stats.mastery.formsCount} Forms)</div>
+          <div class="stat-v">×${stats.harvestMult.toFixed(2)} Mass</div>
         </div>
       </div>
     `;
@@ -500,7 +578,7 @@ function renderSidePanel() {
     autoCard.innerHTML = `
       <div class="card-row">
         <div class="card-title">Automation Suite</div>
-        <span class="badge-lvl">${droneCount} Active Drones</span>
+        <span class="badge-lvl">${droneCount} ${state.getPilotFishTier().name} (T${state.getPilotFishTier().tier})</span>
       </div>
       <div class="card-sub">${fullUnlocked
         ? 'Unlock & toggle Auto-Pilot and Auto-Buy modules (mirrors active play up to 100% until Infinite Mode).'
@@ -588,9 +666,9 @@ function renderSidePanel() {
           <span class="delta-chip">Harvest +${harvPct}%</span>
         </div>
         <div class="card-row">
-          <span class="card-sub">Instant visual hull morph</span>
+          <span class="card-sub">Retains all prior forms' bonuses</span>
           <button class="${equipped ? 'gold' : (unlocked || canBuy ? 'primary' : '')}" ${(!unlocked && !canBuy) || equipped ? 'disabled' : ''}>
-            ${equipped ? 'Active Hull' : (unlocked ? 'Equip Shape' : `Evolve • ${cost.format()} M☉`)}
+            ${equipped ? 'Active Form' : (unlocked ? 'Equip Form' : `Evolve • ${cost.format()} M☉`)}
           </button>
         </div>
       `;
@@ -600,7 +678,11 @@ function renderSidePanel() {
         if (res.ok) {
           audio.playUpgrade();
           const s = state.getShipStats();
-          triggerShipUpgradeFX(`✦ ${hull.name} • ${Math.round(s.maxSpeed)} u/s`, '#fde68a');
+          if (res.evolved) {
+            startEvolutionAnimation(res.prevHullId, hull);
+          } else {
+            triggerShipUpgradeFX(`✦ ${hull.name} • ${Math.round(s.maxSpeed)} u/s`, '#fde68a');
+          }
           renderSidePanel();
         }
       });
@@ -1393,7 +1475,110 @@ function openObservableUniverseFinale() {
 }
 
 
+
+// === Turn 19: Mobile Steering State (Compact Thumb Joystick & Tilt-to-Steer Gyroscope) ===
+const MOBILE_CTRL_STORAGE_KEY = 'star_collector_mobile_ctrl_v1';
+const isTouchPrimaryDevice = () => (
+  (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+  (typeof window !== 'undefined' && window.innerWidth <= 760)
+);
+let mobileControlMode = (() => {
+  try {
+    const saved = localStorage.getItem(MOBILE_CTRL_STORAGE_KEY);
+    if (saved && ['joystick', 'tilt', 'drag'].includes(saved)) return saved;
+  } catch (_) {}
+  return isTouchPrimaryDevice() ? 'joystick' : 'drag';
+})();
+const mobileJoy = { active: false, pointerId: null, originX: 0, originY: 0, dx: 0, dy: 0 };
+const tiltState = { enabled: false, calibrated: false, neutralBeta: 42, neutralGamma: 0, dx: 0, dy: 0, listenerBound: false };
+
+function syncMobileControlsVisibility() {
+  const joyEl = document.getElementById('mobileJoystick');
+  const tiltEl = document.getElementById('tiltStatusPill');
+  const showControls = gameEntered && !zenMode && !mapOpen && !drawerOpen && !settingsOpen && !earthIntro.active;
+  if (joyEl) {
+    const showJoy = showControls && mobileControlMode === 'joystick';
+    joyEl.classList.toggle('visible', showJoy);
+    if (!showJoy && mobileJoy.active) {
+      mobileJoy.active = false;
+      mobileJoy.dx = 0;
+      mobileJoy.dy = 0;
+      const stick = document.getElementById('joystickStick');
+      if (stick) stick.style.transform = 'translate(0px, 0px)';
+      joyEl.classList.remove('active');
+    }
+  }
+  if (tiltEl) {
+    const showTilt = showControls && mobileControlMode === 'tilt';
+    tiltEl.classList.toggle('visible', showTilt);
+  }
+}
+
+function handleDeviceOrientation(e) {
+  if (mobileControlMode !== 'tilt') return;
+  if (typeof e.beta !== 'number' || typeof e.gamma !== 'number') return;
+  if (!tiltState.calibrated) {
+    tiltState.neutralBeta = e.beta;
+    tiltState.neutralGamma = e.gamma;
+    tiltState.calibrated = true;
+  }
+  let dGamma = e.gamma - tiltState.neutralGamma;
+  let dBeta = e.beta - tiltState.neutralBeta;
+  const orient = (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number')
+    ? window.screen.orientation.angle
+    : (typeof window.orientation === 'number' ? window.orientation : 0);
+  let rawX = dGamma;
+  let rawY = dBeta;
+  if (orient === 90) { rawX = dBeta; rawY = -dGamma; }
+  else if (orient === -90 || orient === 270) { rawX = -dBeta; rawY = dGamma; }
+  else if (orient === 180) { rawX = -dGamma; rawY = -dBeta; }
+
+  const dead = 4.5;
+  const maxTilt = 24;
+  const norm = (v) => {
+    if (Math.abs(v) < dead) return 0;
+    const s = (Math.abs(v) - dead) / (maxTilt - dead);
+    return Math.sign(v) * Math.min(1, s);
+  };
+  const tx = norm(rawX);
+  const ty = norm(rawY);
+  tiltState.dx += (tx - tiltState.dx) * 0.24;
+  tiltState.dy += (ty - tiltState.dy) * 0.24;
+}
+
+async function enableTiltSteering() {
+  try {
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      const res = await DeviceOrientationEvent.requestPermission();
+      if (res !== 'granted') return false;
+    }
+  } catch (_) {
+    return false;
+  }
+  if (!tiltState.listenerBound) {
+    window.addEventListener('deviceorientation', handleDeviceOrientation, true);
+    tiltState.listenerBound = true;
+  }
+  tiltState.enabled = true;
+  tiltState.calibrated = false;
+  tiltState.dx = 0;
+  tiltState.dy = 0;
+  return true;
+}
+
+function calibrateTiltNeutral() {
+  tiltState.calibrated = false;
+  tiltState.dx = 0;
+  tiltState.dy = 0;
+  const pill = document.getElementById('tiltStatusPill');
+  if (pill) {
+    pill.textContent = '✓ Centered';
+    setTimeout(() => { pill.textContent = '◎ Level Tilt'; }, 1200);
+  }
+}
+
 function updateHUD() {
+  syncMobileControlsVisibility();
   const act = state.getCurrentAct();
   const info = state.getPlayStateInfo();
   const phys = state.getPhysicsTelemetry();
@@ -1423,12 +1608,54 @@ function updateHUD() {
   document.getElementById('codexCount').textContent = state.discoveredIds.length;
 
   const msEl = document.getElementById('milestoneLine');
+  const msFill = document.getElementById('scaleMilestoneFill');
+  let msPct = 0;
   if (phys.currentMilestone && phys.nextMilestone) {
-    msEl.textContent = `Scale: ≥ ${phys.currentMilestone.name} • Next: ${phys.nextMilestone.name}`;
+    const lo = Math.max(0, Math.log10(Math.max(1e-6, phys.currentMilestone.stars)));
+    const hi = Math.max(lo + 0.1, Math.log10(Math.max(1e-5, phys.nextMilestone.stars)));
+    const cur = Math.max(lo, state.lifetimeStars.log10());
+    msPct = Math.max(2, Math.min(99, ((cur - lo) / (hi - lo)) * 100));
+    msEl.textContent = `Scale: ≥ ${phys.currentMilestone.name} • ${Math.round(msPct)}% → ${phys.nextMilestone.name}`;
   } else if (phys.nextMilestone) {
-    msEl.textContent = `Next Scale Milestone: ${phys.nextMilestone.name} (${phys.equivEarths.format()} Earths)`;
+    const hi = Math.max(0.1, Math.log10(Math.max(10, phys.nextMilestone.stars)));
+    const cur = Math.max(0, state.lifetimeStars.log10());
+    msPct = Math.max(2, Math.min(99, (cur / hi) * 100));
+    msEl.textContent = `Next Scale: ${phys.nextMilestone.name} (${Math.round(msPct)}% • ${phys.equivEarths.format()} Earths)`;
   } else {
+    msPct = 100;
     msEl.textContent = `Scale: Full Observable Universe Matter Captured!`;
+  }
+  if (msFill) msFill.style.width = `${msPct.toFixed(1)}%`;
+
+  const nextGoal = state.getNextUnlockGoal();
+  const ngText = document.getElementById('nextGoalText');
+  const ngFill = document.getElementById('nextGoalFill');
+  if (ngText && ngFill) {
+    if (nextGoal) {
+      const readyTag = nextGoal.pct >= 100 ? 'READY!' : `${Math.round(nextGoal.pct)}%`;
+      ngText.textContent = `Next ${nextGoal.kind}: ${nextGoal.name} (${nextGoal.cost.format()} M☉ • ${readyTag})`;
+      ngFill.style.width = `${Math.min(100, nextGoal.pct).toFixed(1)}%`;
+    } else {
+      ngText.textContent = `Cleared Sectors: ${state.clearedSectorIds.size} (+${state.clearedSectorIds.size * 5}% Permanent Yield)`;
+      ngFill.style.width = '100%';
+    }
+  }
+
+  const chainEl = document.getElementById('chainPill');
+  if (chainEl) {
+    if (state.slingshotTimer > 0) {
+      chainEl.style.display = 'inline-flex';
+      chainEl.textContent = `⚡ Slingshot ×2.0 (${state.slingshotTimer.toFixed(1)}s)`;
+    } else if (state.chainCount >= 2 && state.chainTimer > 0) {
+      chainEl.style.display = 'inline-flex';
+      const pctBonus = Math.round((state.getChainMultiplier() - 1) * 100);
+      chainEl.textContent = `✦ ${state.chainCount}× Chain (+${pctBonus}%)`;
+    } else if (state.clearedSectorIds.size > 0) {
+      chainEl.style.display = 'inline-flex';
+      chainEl.textContent = `✓ ${state.clearedSectorIds.size} Sector${state.clearedSectorIds.size === 1 ? '' : 's'} (+${state.clearedSectorIds.size * 5}%)`;
+    } else {
+      chainEl.style.display = 'none';
+    }
   }
 
   const pill = document.getElementById('playStatePill');
@@ -1630,212 +1857,694 @@ function drawPeripheralWaypointGlow(halfW, halfH, time) {
   ctx.fillText(`✦ ${distLy.toLocaleString()} ly`, lx, ly + 3.5);
 }
 
-function drawShipHull(shipSx, shipSy, time) {
+const CREATURE_SCALE_MAP = {
+  dart: 0.94,            // Moon Jellyfish
+  crescent: 1.14,        // Firefly Squid
+  lantern: 1.42,         // Celestial Sea Turtle
+  manta: 1.75,           // Spotted Eagle Ray
+  astrolabe: 2.15,       // Giant Manta Ray
+  valkyrie: 2.55,        // Starlight Orca
+  sovereign: 3.05,       // Celestial Whale Shark
+  leviathan: 3.60,       // Humpback Whale
+  weaver: 4.25,          // Blue Whale
+  singularity_ark: 5.00  // Astral Leviathan
+};
+
+function drawShipHull(shipSx, shipSy, time, opts = null) {
   const stats = state.getShipStats();
   const hull = stats.hull;
   const speedRatio = Math.min(1.6, Math.hypot(ship.vx, ship.vy) / 180);
+  const swimFreq = 2.6 + speedRatio * 2.2;
+  const swimPhase = time * swimFreq;
+
+  // Handle cinematic bioluminescent metamorphosis animation when evolving
+  if (evolutionAnim.active && !opts) {
+    const u = Math.min(1, evolutionAnim.t / evolutionAnim.duration);
+    const ease = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+    const fromScale = CREATURE_SCALE_MAP[evolutionAnim.fromId] || 1.0;
+    const toScale = CREATURE_SCALE_MAP[evolutionAnim.toId] || 1.0;
+    const morphScale = fromScale + (toScale - fromScale) * ease;
+
+    // 1. Expanding concentric bioluminescent bloom wave
+    ctx.save();
+    ctx.translate(shipSx, shipSy);
+    const bloomAlpha = Math.sin(u * Math.PI);
+    const waveR = (22 + u * 115) * Math.max(1, morphScale * 0.65);
+    const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, waveR * 0.85);
+    glow.addColorStop(0, `rgba(255, 251, 235, ${(0.45 * bloomAlpha).toFixed(3)})`);
+    glow.addColorStop(0.45, `rgba(125, 211, 252, ${(0.28 * bloomAlpha).toFixed(3)})`);
+    glow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, waveR * 0.85, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crisp outer metamorphosis ring
+    ctx.strokeStyle = `rgba(253, 230, 138, ${(0.72 * (1 - u)).toFixed(3)})`;
+    ctx.lineWidth = 2.2 * (1 - u * 0.5);
+    ctx.beginPath();
+    ctx.arc(0, 0, waveR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Swirling chrysalis filaments coiling around the creature during transformation
+    for (let k = 0; k < 4; k++) {
+      const baseA = time * 3.4 + (k * Math.PI) / 2;
+      const coilR = (18 + Math.sin(u * Math.PI) * 26) * Math.max(1, morphScale * 0.6);
+      ctx.strokeStyle = k % 2 === 0
+        ? `rgba(253, 230, 138, ${(0.65 * bloomAlpha).toFixed(3)})`
+        : `rgba(186, 230, 253, ${(0.62 * bloomAlpha).toFixed(3)})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, coilR, baseA, baseA + 1.35);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 2. Smooth cross-fade from old creature to newly evolved creature
+    const oldAlpha = Math.max(0, 1 - Math.max(0, (u - 0.25) / 0.42));
+    const newAlpha = Math.min(1, Math.max(0, (u - 0.30) / 0.42));
+    if (oldAlpha > 0.01) {
+      ctx.save();
+      ctx.globalAlpha *= oldAlpha;
+      drawCreatureForm(shipSx, shipSy, time, evolutionAnim.fromId, stats, speedRatio, swimPhase, morphScale, null);
+      ctx.restore();
+    }
+    if (newAlpha > 0.01) {
+      ctx.save();
+      ctx.globalAlpha *= newAlpha;
+      drawCreatureForm(shipSx, shipSy, time, evolutionAnim.toId, stats, speedRatio, swimPhase, morphScale, null);
+      ctx.restore();
+    }
+    return;
+  }
+
+  const creatureScale = CREATURE_SCALE_MAP[hull.id] || 1.0;
+  drawCreatureForm(shipSx, shipSy, time, hull.id, stats, speedRatio, swimPhase, creatureScale, opts);
+}
+
+function drawCreatureForm(shipSx, shipSy, time, hullId, stats, speedRatio, swimPhase, creatureScale, opts) {
+  const hull = SHIP_HULLS.find((h) => h.id === hullId) || stats.hull;
   ctx.save();
   ctx.translate(shipSx, shipSy);
   ctx.rotate(ship.angle);
+  ctx.scale(creatureScale, creatureScale);
 
-  // Multi-stage plasma thruster plumes & twin afterburners scaling visibly with speed upgrades
-  if (speedRatio > 0.06 || stats.thrusterLvl > 0) {
-    const flick = 0.92 + Math.sin(time * 26) * 0.08;
-    const plumeLen = (16 + stats.thrusterLvl * 5.2 + (hull.speedMult - 1) * 34) * (0.58 + speedRatio * 0.82) * flick;
-    const plumeW = 5 + Math.min(7, stats.thrusterLvl * 0.65);
-    const plumeGrad = ctx.createLinearGradient(-6, 0, -6 - plumeLen, 0);
-    plumeGrad.addColorStop(0, '#ffffff');
-    plumeGrad.addColorStop(0.25, stats.thrusterLvl >= 3 ? 'rgba(253, 230, 138, 0.95)' : 'rgba(125, 211, 252, 0.92)');
-    plumeGrad.addColorStop(0.65, stats.thrusterLvl >= 6 ? 'rgba(196, 181, 253, 0.55)' : 'rgba(56, 189, 248, 0.42)');
-    plumeGrad.addColorStop(1, 'rgba(125, 211, 252, 0)');
-    ctx.fillStyle = plumeGrad;
-    ctx.beginPath();
-    ctx.moveTo(-6, -plumeW);
-    ctx.lineTo(-6 - plumeLen, 0);
-    ctx.lineTo(-6, plumeW);
-    ctx.closePath();
-    ctx.fill();
-    // Twin side ion nozzles unlock at Thrusters Lv 2+
-    if (stats.thrusterLvl >= 2) {
-      for (const side of [-1, 1]) {
-        const subLen = plumeLen * 0.62;
-        ctx.fillStyle = 'rgba(125, 211, 252, 0.58)';
-        ctx.beginPath();
-        ctx.moveTo(-4, side * 6.5);
-        ctx.lineTo(-4 - subLen, side * 9.5);
-        ctx.lineTo(-4, side * 11.5);
-        ctx.closePath();
-        ctx.fill();
-      }
+  // Soft bioluminescent aura (replaces harsh arcade neon glow)
+  const auraR = 34 + stats.thrusterLvl * 2.0 + (stats.mastery.totalPullMult - 1) * 7;
+  const aura = ctx.createRadialGradient(0, 0, 3, 0, 0, auraR);
+  const sunWarmth = opts && opts.sunWarmth ? opts.sunWarmth : 0;
+  if (sunWarmth > 0.02) {
+    aura.addColorStop(0, `rgba(255, 248, 220, ${(0.34 + sunWarmth * 0.40).toFixed(3)})`);
+    aura.addColorStop(0.5, `rgba(253, 210, 95, ${(0.18 + sunWarmth * 0.28).toFixed(3)})`);
+    aura.addColorStop(1, 'rgba(234, 88, 12, 0)');
+  } else {
+    aura.addColorStop(0, 'rgba(186, 230, 253, 0.28)');
+    aura.addColorStop(0.5, stats.thrusterLvl >= 4 ? 'rgba(253, 230, 138, 0.14)' : 'rgba(56, 189, 248, 0.12)');
+    aura.addColorStop(1, 'rgba(56, 189, 248, 0)');
+  }
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(0, 0, auraR, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Soft, translucent stardust current ribbons trailing gently behind
+  if (speedRatio > 0.08) {
+    const ribbonLen = 18 + speedRatio * 22 + stats.thrusterLvl * 2.5;
+    ctx.save();
+    for (const side of [-1, 1]) {
+      const rGrad = ctx.createLinearGradient(-4, side * 5, -4 - ribbonLen, side * 8);
+      rGrad.addColorStop(0, stats.thrusterLvl >= 4 ? 'rgba(253, 230, 138, 0.36)' : 'rgba(186, 230, 253, 0.34)');
+      rGrad.addColorStop(1, 'rgba(125, 211, 252, 0)');
+      ctx.strokeStyle = rGrad;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-4, side * 5);
+      const wave1 = Math.sin(swimPhase + side) * 4.5;
+      const wave2 = Math.sin(swimPhase * 0.8 + side * 2) * 6.5;
+      ctx.bezierCurveTo(-4 - ribbonLen * 0.35, side * 7 + wave1, -4 - ribbonLen * 0.7, side * 9 - wave2, -4 - ribbonLen, side * 6 + wave1 * 0.5);
+      ctx.stroke();
     }
-    // High-speed warp streaks at Thrusters Lv 4+
-    if (stats.thrusterLvl >= 4 && speedRatio > 0.35) {
-      ctx.strokeStyle = 'rgba(186, 230, 253, 0.35)';
-      ctx.lineWidth = 1.1;
-      for (let w = -1; w <= 1; w += 2) {
+    ctx.restore();
+  }
+
+  // Helper for soft bioluminescent body gradient
+  const makeBodyGrad = (x0, x1, c0, c1, c2) => {
+    const g = ctx.createLinearGradient(x0, 0, x1, 0);
+    g.addColorStop(0, c0);
+    g.addColorStop(0.55, c1);
+    g.addColorStop(1, c2);
+    return g;
+  };
+
+  if (hull.id === 'dart') {
+    // 1. PAINTERLY BIOLUMINESCENT MOON JELLYFISH — detailed radial bell ribs, golden clover gonads & long flowing tentacles
+    const pulse = Math.sin(time * 3.1);
+    const bellR = 13.8 + pulse * 1.5;
+    const bellLen = 15.8 - pulse * 1.3;
+    const hideTrailing = !!(opts && opts.tentaclesWrappingSun);
+
+    // A. Long, graceful trailing outer tentacles (9 slender filaments, 46-72px!) + 4 ruffled translucent oral arms
+    if (!hideTrailing) {
+      // 9 slender marginal tentacles with sinusoidal wave physics & glowing stardust beads
+      for (let t = -4; t <= 4; t++) {
+        const frac = t / 4;
+        const baseY = frac * (bellR * 0.88);
+        const len = 46 + (1 - Math.abs(frac) * 0.55) * 26 + Math.sin(time * 1.7 + t * 1.3) * 4;
+        const tGrad = ctx.createLinearGradient(-3, baseY, -3 - len, baseY);
+        tGrad.addColorStop(0, t % 2 === 0 ? 'rgba(224, 242, 254, 0.76)' : 'rgba(186, 230, 253, 0.58)');
+        tGrad.addColorStop(0.45, t % 2 === 0 ? 'rgba(125, 211, 252, 0.46)' : 'rgba(253, 230, 138, 0.36)');
+        tGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.strokeStyle = tGrad;
+        ctx.lineWidth = t === 0 ? 1.35 : 0.85;
         ctx.beginPath();
-        ctx.moveTo(4, w * 14);
-        ctx.lineTo(-22 - stats.thrusterLvl * 2.5, w * 18);
+        ctx.moveTo(-3.5, baseY);
+        const segs = 6;
+        let lastX = -3.5, lastY = baseY;
+        for (let s = 1; s <= segs; s++) {
+          const u = s / segs;
+          const sx = -3.5 - len * u;
+          const amp = (2.4 + u * 6.8) * (1 + speedRatio * 0.25);
+          const sy = baseY * (1 - u * 0.18) + Math.sin(time * 3.5 - u * 4.4 + t * 0.85) * amp;
+          const mx = (lastX + sx) * 0.5;
+          const my = (lastY + sy) * 0.5;
+          ctx.quadraticCurveTo(lastX, lastY, mx, my);
+          lastX = sx; lastY = sy;
+          // Delicate bioluminescent stardust beads along outer tentacles
+          if ((s === 3 || s === 5) && Math.abs(t) <= 3) {
+            ctx.save();
+            ctx.fillStyle = s === 3 ? 'rgba(253, 230, 138, 0.65)' : 'rgba(224, 242, 254, 0.55)';
+            ctx.beginPath();
+            ctx.arc(sx, sy, 0.85, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+            ctx.beginPath();
+            ctx.moveTo(mx, my);
+          }
+        }
+        ctx.lineTo(lastX, lastY);
+        ctx.stroke();
+      }
+
+      // 4 wider, ruffled luminous golden-cyan oral arms trailing from the inner bell
+      for (const side of [-1.2, -0.42, 0.42, 1.2]) {
+        const armLen = 38 + (Math.abs(side) < 0.8 ? 14 : 4);
+        const armGrad = ctx.createLinearGradient(-1, side * 3, -1 - armLen, side * 4);
+        armGrad.addColorStop(0, 'rgba(254, 243, 199, 0.72)');
+        armGrad.addColorStop(0.5, 'rgba(186, 230, 253, 0.44)');
+        armGrad.addColorStop(1, 'rgba(125, 211, 252, 0)');
+        ctx.strokeStyle = armGrad;
+        ctx.lineWidth = Math.abs(side) < 0.8 ? 2.4 : 1.75;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-1, side * 2.8);
+        const w1 = Math.sin(time * 3.1 + side * 1.6) * 4.2;
+        const w2 = Math.cos(time * 2.6 + side * 2.1) * 6.0;
+        const w3 = Math.sin(time * 2.9 + side * 1.2) * 5.2;
+        ctx.bezierCurveTo(
+          -1 - armLen * 0.34, side * 3.8 + w1,
+          -1 - armLen * 0.68, side * 3.2 - w2,
+          -1 - armLen, side * 2.5 + w3
+        );
         ctx.stroke();
       }
     }
-  }
 
-  const haloR = 34 + stats.thrusterLvl * 2.5;
-  const halo = ctx.createRadialGradient(0, 0, 2, 0, 0, haloR);
-  halo.addColorStop(0, 'rgba(255, 255, 255, 0.88)');
-  halo.addColorStop(0.45, stats.thrusterLvl >= 3 ? 'rgba(253, 230, 138, 0.34)' : 'rgba(125, 211, 252, 0.34)');
-  halo.addColorStop(1, 'rgba(125, 211, 252, 0)');
-  ctx.fillStyle = halo;
-  ctx.beginPath();
-  ctx.arc(0, 0, haloR, 0, Math.PI * 2);
-  ctx.fill();
+    // B. Soft inner sub-umbrella translucency (warm golden-blue luminescence)
+    const innerBell = ctx.createRadialGradient(5.5, 0, 1.2, 1.5, 0, bellR + 5);
+    innerBell.addColorStop(0, sunWarmth > 0.05 ? 'rgba(255, 251, 235, 0.96)' : 'rgba(240, 249, 255, 0.94)');
+    innerBell.addColorStop(0.42, sunWarmth > 0.05 ? 'rgba(253, 224, 130, 0.72)' : 'rgba(147, 197, 253, 0.62)');
+    innerBell.addColorStop(0.78, 'rgba(56, 189, 248, 0.30)');
+    innerBell.addColorStop(1, 'rgba(30, 64, 175, 0.12)');
+    ctx.fillStyle = innerBell;
+    ctx.beginPath();
+    ctx.moveTo(-3.5, -bellR);
+    ctx.bezierCurveTo(bellLen * 1.22, -bellR * 0.98, bellLen * 1.22, bellR * 0.98, -3.5, bellR);
+    // Scalloped translucent bell margin
+    const scallops = 6;
+    for (let sc = 0; sc < scallops; sc++) {
+      const y1 = bellR - (sc / scallops) * (bellR * 2);
+      const y2 = bellR - ((sc + 1) / scallops) * (bellR * 2);
+      const ym = (y1 + y2) * 0.5;
+      ctx.quadraticCurveTo(-0.8 + pulse * 0.4, ym, -3.5, y2);
+    }
+    ctx.closePath();
+    ctx.fill();
 
-  if (hull.id === 'dart') {
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.moveTo(13, 0); ctx.lineTo(-8, -7); ctx.lineTo(-4, 0); ctx.lineTo(-8, 7);
-    ctx.closePath();
-    ctx.fill();
-  } else if (hull.id === 'crescent') {
-    ctx.strokeStyle = '#fde68a';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(-2, 0, 13, -1.15, 1.15);
-    ctx.stroke();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.moveTo(14, 0); ctx.lineTo(2, -5); ctx.lineTo(4, 0); ctx.lineTo(2, 5);
-    ctx.closePath();
-    ctx.fill();
-  } else if (hull.id === 'lantern') {
-    ctx.strokeStyle = '#7dd3fc';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(0, 0, 12, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = '#fef3c7';
-    ctx.beginPath();
-    ctx.arc(0, 0, 5.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.moveTo(16, 0); ctx.lineTo(10, -3.5); ctx.lineTo(10, 3.5);
-    ctx.closePath();
-    ctx.fill();
-  } else if (hull.id === 'manta') {
-    ctx.fillStyle = '#e0f2fe';
-    ctx.beginPath();
-    ctx.moveTo(16, 0);
-    ctx.quadraticCurveTo(2, -16, -12, -12);
-    ctx.lineTo(-6, 0);
-    ctx.lineTo(-12, 12);
-    ctx.quadraticCurveTo(2, 16, 16, 0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#fde68a';
-    ctx.beginPath();
-    ctx.arc(3, 0, 3.5, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (hull.id === 'astrolabe') {
-    ctx.strokeStyle = '#fde68a';
-    ctx.lineWidth = 1.6;
+    // C. 12 fine radial bioluminescent canal ribs curving gracefully over the dome
     ctx.save();
-    ctx.rotate(time * 1.1);
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 16, 7, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-    ctx.save();
-    ctx.rotate(-time * 0.9);
-    ctx.strokeStyle = '#c4b5fd';
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 16, 7, Math.PI / 2, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.moveTo(9, 0); ctx.lineTo(0, -6); ctx.lineTo(-9, 0); ctx.lineTo(0, 6);
-    ctx.closePath();
-    ctx.fill();
-  } else if (hull.id === 'valkyrie') {
-    ctx.fillStyle = '#e0f2fe';
-    ctx.beginPath();
-    ctx.moveTo(20, 0); ctx.lineTo(-10, -10); ctx.lineTo(-4, -3); ctx.lineTo(-12, 0); ctx.lineTo(-4, 3); ctx.lineTo(-10, 10);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.moveTo(16, -6); ctx.lineTo(-6, -13);
-    ctx.moveTo(16, 6); ctx.lineTo(-6, 13);
-    ctx.stroke();
-    ctx.fillStyle = '#fde68a';
-    ctx.beginPath(); ctx.arc(4, 0, 3.2, 0, Math.PI * 2); ctx.fill();
-  } else if (hull.id === 'sovereign') {
-    ctx.strokeStyle = '#fb923c';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = '#fde68a';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(0, -21); ctx.lineTo(0, 21); ctx.stroke();
-    ctx.fillStyle = '#090d1a';
-    ctx.beginPath(); ctx.arc(0, 0, 6.5, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.moveTo(19, 0); ctx.lineTo(11, -4.5); ctx.lineTo(11, 4.5); ctx.closePath(); ctx.fill();
-  } else if (hull.id === 'leviathan') {
-    ctx.strokeStyle = '#a78bfa';
-    ctx.lineWidth = 2;
-    for (let k = 0; k < 3; k++) {
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.34)';
+    ctx.lineWidth = 0.65;
+    for (let r = -5; r <= 5; r++) {
+      const rf = r / 5.5;
+      const edgeY = rf * (bellR * 0.92);
       ctx.beginPath();
-      ctx.arc(-4 + k * 5, 0, 13 - k * 2.5, -1.2, 1.2);
+      ctx.moveTo(bellLen * 0.78, 0);
+      ctx.quadraticCurveTo(bellLen * 0.42, edgeY * 0.92, -3.2, edgeY);
       ctx.stroke();
     }
-    ctx.fillStyle = '#f5f3ff';
-    ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(-10, -8); ctx.lineTo(-5, 0); ctx.lineTo(-10, 8); ctx.closePath(); ctx.fill();
-  } else if (hull.id === 'weaver') {
+    ctx.restore();
+
+    // D. Luminous bell rim highlight
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.88)';
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.moveTo(-3.5, -bellR);
+    ctx.bezierCurveTo(bellLen * 1.22, -bellR * 0.98, bellLen * 1.22, bellR * 0.98, -3.5, bellR);
+    ctx.stroke();
+
+    // E. Iconic 4-leaf golden-amber moon-jellyfish clover gonads with soft radial core
+    const cloverGlow = ctx.createRadialGradient(4.2, 0, 0.5, 4.2, 0, 7.5);
+    cloverGlow.addColorStop(0, 'rgba(254, 243, 199, 0.82)');
+    cloverGlow.addColorStop(0.55, 'rgba(251, 191, 36, 0.34)');
+    cloverGlow.addColorStop(1, 'rgba(251, 191, 36, 0)');
+    ctx.fillStyle = cloverGlow;
+    ctx.beginPath();
+    ctx.arc(4.2, 0, 7.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(253, 230, 138, 0.92)';
+    ctx.lineWidth = 1.25;
+    for (let k = 0; k < 4; k++) {
+      const a = (k * Math.PI) / 2 + 0.4;
+      ctx.beginPath();
+      ctx.arc(4.2 + Math.cos(a) * 3.1, Math.sin(a) * 3.1, 2.1, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+  } else if (hull.id === 'crescent') {
+    // 2. FIREFLY SQUID — sleek glowing mantle, fluttering side fins & trailing tentacles
+    const finFlap = Math.sin(swimPhase * 1.3) * 2.8;
+    // Tentacles
+    for (let t = -2; t <= 2; t++) {
+      const len = 14 + (t === 0 ? 5 : 0);
+      ctx.strokeStyle = 'rgba(147, 197, 253, 0.6)';
+      ctx.lineWidth = 1.05;
+      ctx.beginPath();
+      ctx.moveTo(-8, t * 1.7);
+      ctx.quadraticCurveTo(-8 - len * 0.5, t * 2.4 + Math.sin(swimPhase + t) * 2.4, -8 - len, t * 1.8);
+      ctx.stroke();
+    }
+    // Diamond fluttering fins near the apex
+    ctx.fillStyle = 'rgba(125, 211, 252, 0.45)';
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.72)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(15, 0);
+    ctx.quadraticCurveTo(6, -11 - finFlap, -1, -5);
+    ctx.lineTo(-1, 5);
+    ctx.quadraticCurveTo(6, 11 + finFlap, 15, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Sleek torpedo mantle
+    ctx.fillStyle = makeBodyGrad(16, -9, '#e0f2fe', '#38bdf8', '#1e3a8a');
+    ctx.beginPath();
+    ctx.moveTo(17, 0);
+    ctx.bezierCurveTo(10, -5.5, -2, -5.5, -9, -3.2);
+    ctx.lineTo(-9, 3.2);
+    ctx.bezierCurveTo(-2, 5.5, 10, 5.5, 17, 0);
+    ctx.closePath();
+    ctx.fill();
+    // Bioluminescent photophore dots
+    ctx.fillStyle = '#fde68a';
+    for (const [px, py] of [[9, 0], [4, -2.2], [4, 2.2], [-2, -2.5], [-2, 2.5], [-6, 0]]) {
+      ctx.beginPath(); ctx.arc(px, py, 1.0, 0, Math.PI * 2); ctx.fill();
+    }
+
+  } else if (hull.id === 'lantern') {
+    // 3. CELESTIAL SEA TURTLE — anatomically true carapace, hexagonal starlight scutes, rowing flippers!
+    const stroke = Math.sin(swimPhase * 0.85);
+    const frontSweep = stroke * 0.34;
+    const hindSweep = -stroke * 0.22;
+
+    // Sweeping front flippers (left & right)
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.translate(4, side * 8.5);
+      ctx.rotate(side * (-0.32 + frontSweep));
+      const fGrad = ctx.createLinearGradient(0, 0, -4, side * 18);
+      fGrad.addColorStop(0, 'rgba(30, 58, 138, 0.92)');
+      fGrad.addColorStop(0.65, 'rgba(56, 189, 248, 0.72)');
+      fGrad.addColorStop(1, 'rgba(253, 230, 138, 0.78)');
+      ctx.fillStyle = fGrad;
+      ctx.strokeStyle = 'rgba(224, 242, 254, 0.78)';
+      ctx.lineWidth = 1.05;
+      ctx.beginPath();
+      ctx.moveTo(4, 0);
+      ctx.bezierCurveTo(6, side * 8, 1, side * 17, -4.5, side * 18.5);
+      ctx.bezierCurveTo(-7.5, side * 13, -5, side * 5, -3.5, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      // Smaller hind flippers
+      ctx.save();
+      ctx.translate(-10.5, side * 5.2);
+      ctx.rotate(side * (0.25 + hindSweep));
+      ctx.fillStyle = 'rgba(30, 64, 175, 0.85)';
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.65)';
+      ctx.lineWidth = 0.95;
+      ctx.beginPath();
+      ctx.moveTo(2, 0);
+      ctx.quadraticCurveTo(-2, side * 6.5, -7.5, side * 6.5);
+      ctx.quadraticCurveTo(-6.5, side * 1.5, -2, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Sculpted head
+    ctx.fillStyle = makeBodyGrad(19, 10, '#bae6fd', '#38bdf8', '#1e3a8a');
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.82)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(15.2, 0, 4.4, 3.0, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Tiny tail tip
+    ctx.fillStyle = '#93c5fd';
+    ctx.beginPath();
+    ctx.moveTo(-12.5, -1.2); ctx.lineTo(-16, 0); ctx.lineTo(-12.5, 1.2); ctx.closePath(); ctx.fill();
+
+    // Oval domed carapace shell
+    const shGrad = ctx.createRadialGradient(1, 0, 1.5, -1, 0, 14);
+    shGrad.addColorStop(0, 'rgba(254, 243, 199, 0.92)');
+    shGrad.addColorStop(0.35, 'rgba(56, 189, 248, 0.78)');
+    shGrad.addColorStop(0.82, 'rgba(23, 37, 84, 0.96)');
+    shGrad.addColorStop(1, 'rgba(186, 230, 253, 0.85)');
+    ctx.fillStyle = shGrad;
+    ctx.strokeStyle = 'rgba(253, 230, 138, 0.82)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.ellipse(-0.5, 0, 12.8, 10.0, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Golden starlight hexagonal scute pattern across the shell
+    ctx.strokeStyle = 'rgba(253, 230, 138, 0.65)';
+    ctx.lineWidth = 0.9;
+    for (const cx of [4.8, -0.8, -6.2]) {
+      ctx.beginPath();
+      for (let k = 0; k < 6; k++) {
+        const a = (k * Math.PI) / 3;
+        const hx = cx + Math.cos(a) * 3.1;
+        const hy = Math.sin(a) * 2.8;
+        if (k === 0) ctx.moveTo(hx, hy); else ctx.lineTo(hx, hy);
+      }
+      ctx.closePath();
+      ctx.stroke();
+    }
+    // Side scute ribs
+    for (const side of [-1, 1]) {
+      for (const sx of [5, 0, -5.5]) {
+        ctx.beginPath();
+        ctx.moveTo(sx, side * 2.8);
+        ctx.lineTo(sx - 0.8, side * 9.0);
+        ctx.stroke();
+      }
+    }
+
+  } else if (hull.id === 'manta' || hull.id === 'astrolabe') {
+    // 4 & 5. SPOTTED EAGLE RAY & GIANT MANTA RAY — undulating graceful wingspan & whip tail
+    const isGiant = hull.id === 'astrolabe';
+    const span = isGiant ? 23.5 : 19.0;
+    const flap = Math.sin(swimPhase * 0.95) * (isGiant ? 3.8 : 3.0);
+    const tailWag = Math.sin(swimPhase * 1.1) * 4.5;
+
+    // Long graceful whip tail
+    ctx.strokeStyle = isGiant ? 'rgba(253, 230, 138, 0.72)' : 'rgba(186, 230, 253, 0.72)';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(-10, 0);
+    ctx.quadraticCurveTo(-20, tailWag * 0.6, -30 - (isGiant ? 5 : 0), tailWag);
+    ctx.stroke();
+
+    // Flowing diamond/curved wings
+    const wGrad = ctx.createRadialGradient(4, 0, 2, -2, 0, span);
+    wGrad.addColorStop(0, isGiant ? 'rgba(254, 243, 199, 0.92)' : 'rgba(224, 242, 254, 0.92)');
+    wGrad.addColorStop(0.45, isGiant ? 'rgba(99, 102, 241, 0.76)' : 'rgba(56, 189, 248, 0.78)');
+    wGrad.addColorStop(1, 'rgba(30, 58, 138, 0.45)');
+    ctx.fillStyle = wGrad;
+    ctx.strokeStyle = isGiant ? 'rgba(253, 230, 138, 0.84)' : 'rgba(186, 230, 253, 0.82)';
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.moveTo(isGiant ? 13 : 16, 0);
+    ctx.bezierCurveTo(10, -span * 0.42, 1, -span + flap, -7, -span * 0.86 + flap);
+    ctx.bezierCurveTo(-5, -span * 0.35, -9, -5, -13, 0);
+    ctx.bezierCurveTo(-9, 5, -5, span * 0.35, -7, span * 0.86 - flap);
+    ctx.bezierCurveTo(1, span - flap, 10, span * 0.42, isGiant ? 13 : 16, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Giant Manta forward cephalic fins funneling starlight
+    if (isGiant) {
+      ctx.strokeStyle = 'rgba(253, 230, 138, 0.88)';
+      ctx.lineWidth = 1.7;
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(11, side * 3.8);
+        ctx.quadraticCurveTo(17, side * 4.8, 19.5, side * 2.2);
+        ctx.stroke();
+      }
+    } else {
+      // Spotted Eagle Ray luminous spots
+      ctx.fillStyle = 'rgba(254, 243, 199, 0.85)';
+      for (const [px, py] of [[4, -5], [4, 5], [-1, -9], [-1, 9], [-3, -4], [-3, 4], [-6, 0]]) {
+        ctx.beginPath(); ctx.arc(px, py, 1.15, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+  } else if (hull.id === 'valkyrie') {
+    // 6. STARLIGHT ORCA — sculpted cetacean silhouette, pectoral fins, saddle patch & sinuous fluke
+    const wag = Math.sin(swimPhase * 0.9) * 3.8;
+    // Pectoral flippers
+    for (const side of [-1, 1]) {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.95)';
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.78)';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(5, side * 5);
+      ctx.bezierCurveTo(3, side * 14, -4, side * 15, -6, side * 10);
+      ctx.quadraticCurveTo(-3, side * 5.5, 5, side * 5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    // Tail fluke
+    ctx.fillStyle = 'rgba(30, 58, 138, 0.92)';
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.8)';
+    ctx.beginPath();
+    ctx.moveTo(-18, wag * 0.65);
+    ctx.quadraticCurveTo(-23, -8 + wag, -26, -9.5 + wag);
+    ctx.quadraticCurveTo(-22, wag * 0.8, -22, wag * 0.8);
+    ctx.quadraticCurveTo(-26, 9.5 + wag, -23, 8 + wag);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Main body
+    ctx.fillStyle = makeBodyGrad(20, -21, '#1e293b', '#0f172a', '#1e3a8a');
+    ctx.strokeStyle = 'rgba(186, 230, 253, 0.88)';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(20, 0);
+    ctx.bezierCurveTo(16, -7.2, 2, -7.8, -19, -2.2 + wag * 0.65);
+    ctx.lineTo(-19, 2.2 + wag * 0.65);
+    ctx.bezierCurveTo(2, 7.8, 16, 7.2, 20, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Iconic luminous eye patches & dorsal saddle patch
+    ctx.fillStyle = 'rgba(224, 242, 254, 0.92)';
+    ctx.beginPath(); ctx.ellipse(12.5, -4.0, 2.8, 1.1, -0.25, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(12.5, 4.0, 2.8, 1.1, 0.25, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(167, 139, 250, 0.55)';
+    ctx.beginPath(); ctx.ellipse(-3, 0, 5.2, 3.8, 0, 0, Math.PI * 2); ctx.fill();
+
+  } else if (hull.id === 'sovereign') {
+    // 7. CELESTIAL WHALE SHARK — iconic broad blunt head, wide pectoral fins & constellation spot grid!
+    const wag = Math.sin(swimPhase * 0.78) * 4.6;
+    const midWag = wag * 0.35;
+
+    // Wide sweeping pectoral fins
+    for (const side of [-1, 1]) {
+      ctx.fillStyle = makeBodyGrad(8, -8, 'rgba(30, 64, 175, 0.9)', 'rgba(56, 189, 248, 0.65)', 'rgba(186, 230, 253, 0.8)');
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.82)';
+      ctx.lineWidth = 1.15;
+      ctx.beginPath();
+      ctx.moveTo(8, side * 7.2);
+      ctx.bezierCurveTo(4, side * 15, -3, side * 21.5, -8.5, side * 19.5);
+      ctx.bezierCurveTo(-7, side * 13, -4, side * 8.5, -4, side * 6.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    // Smaller pelvic fins
+    for (const side of [-1, 1]) {
+      ctx.fillStyle = 'rgba(30, 58, 138, 0.82)';
+      ctx.beginPath();
+      ctx.moveTo(-10, side * 4.2 + midWag);
+      ctx.lineTo(-15, side * 9.2 + midWag);
+      ctx.lineTo(-16, side * 3.5 + midWag);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // Graceful curved caudal tail
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.68)';
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.85)';
+    ctx.lineWidth = 1.15;
+    ctx.beginPath();
+    ctx.moveTo(-22, wag * 0.8);
+    ctx.quadraticCurveTo(-29, -8.5 + wag * 1.15, -33, -10.5 + wag * 1.25);
+    ctx.quadraticCurveTo(-27, wag * 0.95, -26, wag * 0.95);
+    ctx.quadraticCurveTo(-31, 7.5 + wag * 1.15, -28, 6.5 + wag * 1.1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Signature Whale Shark body with broad flat blunt nose!
+    ctx.fillStyle = makeBodyGrad(22, -23, '#1e3a8a', '#172554', '#0f172a');
+    ctx.strokeStyle = 'rgba(186, 230, 253, 0.88)';
+    ctx.lineWidth = 1.35;
+    ctx.beginPath();
+    ctx.moveTo(21, -5.6);
+    ctx.quadraticCurveTo(22.8, 0, 21, 5.6); // broad blunt filter-feeder mouth
+    ctx.bezierCurveTo(15, 8.8, 2, 8.6, -22, 2.0 + wag * 0.8);
+    ctx.lineTo(-22, -2.0 + wag * 0.8);
+    ctx.bezierCurveTo(2, -8.6, 15, -8.8, 21, -5.6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Signature constellation-like rows of pale-gold & cyan spots + faint ridges along back!
+    ctx.strokeStyle = 'rgba(125, 211, 252, 0.25)';
+    ctx.lineWidth = 0.8;
+    for (const ry of [-3.2, 0, 3.2]) {
+      ctx.beginPath();
+      ctx.moveTo(16, ry);
+      ctx.quadraticCurveTo(0, ry * 0.9, -18, ry * 0.35 + wag * 0.65);
+      ctx.stroke();
+    }
+    const spotRows = [17, 13, 9, 5, 1, -3, -7, -11, -15];
+    for (let r = 0; r < spotRows.length; r++) {
+      const sx = spotRows[r];
+      const halfSpan = Math.max(1.8, 6.2 - r * 0.52);
+      const yShift = r > 4 ? wag * ((r - 4) / 6) * 0.6 : 0;
+      for (let k = -2; k <= 2; k++) {
+        const sy = (k / 2) * halfSpan + yShift;
+        ctx.fillStyle = (r + k) % 2 === 0 ? 'rgba(254, 243, 199, 0.92)' : 'rgba(186, 230, 253, 0.85)';
+        ctx.beginPath();
+        ctx.arc(sx, sy, r < 3 ? 0.95 : 0.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+  } else {
+    // 8, 9, 10. HUMPBACK WHALE ('leviathan'), BLUE WHALE ('weaver'), ASTRAL LEVIATHAN ('singularity_ark')
+    const isHumpback = hull.id === 'leviathan';
+    const isBlue = hull.id === 'weaver';
+    const isAstral = !isHumpback && !isBlue;
+    const scale = isAstral ? 1.24 : (isBlue ? 1.15 : 1.04);
+    const wag = Math.sin(swimPhase * 0.65) * 4.8;
+
     ctx.save();
-    ctx.rotate(time * 0.8);
-    ctx.strokeStyle = '#fde68a';
-    ctx.lineWidth = 1.5;
-    for (let k = 0; k < 6; k++) {
-      const a = (k * Math.PI) / 3;
-      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * 17, Math.sin(a) * 17); ctx.stroke();
+    ctx.scale(scale, scale);
+
+    // Long sweeping pectoral fins (extra-long iconic wing-fins for Humpback & Astral Leviathan)
+    const finSpan = isHumpback || isAstral ? 24 : 16.5;
+    const finSweep = Math.sin(swimPhase * 0.65) * 0.14;
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.translate(6, side * 6.8);
+      ctx.rotate(side * (-0.22 + finSweep));
+      ctx.fillStyle = isAstral
+        ? 'rgba(167, 139, 250, 0.55)'
+        : (isBlue ? 'rgba(30, 64, 175, 0.88)' : 'rgba(56, 189, 248, 0.62)');
+      ctx.strokeStyle = isAstral ? 'rgba(253, 230, 138, 0.88)' : 'rgba(224, 242, 254, 0.82)';
+      ctx.lineWidth = 1.15;
+      ctx.beginPath();
+      ctx.moveTo(4, 0);
+      ctx.bezierCurveTo(2, side * (finSpan * 0.55), -5, side * finSpan, -10, side * (finSpan * 0.92));
+      ctx.bezierCurveTo(-8, side * (finSpan * 0.4), -5, side * 4, -4, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Broad majestic horizontal tail fluke
+    ctx.fillStyle = isAstral ? 'rgba(139, 92, 246, 0.72)' : 'rgba(30, 58, 138, 0.92)';
+    ctx.strokeStyle = isAstral ? 'rgba(253, 230, 138, 0.9)' : 'rgba(186, 230, 253, 0.85)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-23, wag * 0.75);
+    ctx.bezierCurveTo(-27, -6 + wag, -31, -13 + wag, -33, -12.5 + wag);
+    ctx.quadraticCurveTo(-28, wag * 0.85, -27.5, wag * 0.85);
+    ctx.quadraticCurveTo(-33, 12.5 + wag, -31, 13 + wag);
+    ctx.bezierCurveTo(-27, 6 + wag, -23, wag * 0.75, -23, wag * 0.75);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Sculpted whale body
+    ctx.fillStyle = isAstral
+      ? makeBodyGrad(24, -25, '#312e81', '#1e1b4b', '#0f172a')
+      : (isBlue ? makeBodyGrad(25, -25, '#1d4ed8', '#1e3a8a', '#0f172a') : makeBodyGrad(23, -24, '#0f172a', '#1e3a8a', '#172554'));
+    ctx.strokeStyle = isAstral ? 'rgba(253, 230, 138, 0.92)' : 'rgba(186, 230, 253, 0.88)';
+    ctx.lineWidth = 1.35;
+    ctx.beginPath();
+    ctx.moveTo(24, 0);
+    ctx.bezierCurveTo(21, -7.8, 6, -8.5, -24, -2.0 + wag * 0.75);
+    ctx.lineTo(-24, 2.0 + wag * 0.75);
+    ctx.bezierCurveTo(6, 8.5, 21, 7.8, 24, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    if (isAstral) {
+      // Swirling golden-violet spiral galaxy glowing inside the Astral Leviathan's spine!
+      ctx.save();
+      ctx.translate(3, 0);
+      ctx.rotate(time * 0.9);
+      for (let arm = 0; arm < 2; arm++) {
+        ctx.strokeStyle = arm === 0 ? 'rgba(253, 230, 138, 0.88)' : 'rgba(196, 181, 253, 0.82)';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        for (let t = 0; t < 12; t++) {
+          const a = arm * Math.PI + t * 0.45;
+          const r = t * 0.52;
+          const gx = Math.cos(a) * r, gy = Math.sin(a) * r;
+          if (t === 0) ctx.moveTo(gx, gy); else ctx.lineTo(gx, gy);
+        }
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(0, 0, 2.2, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    } else {
+      // Luminous dorsal ridges & starlight speckles along the whale's back
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.45)';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(16, 0);
+      ctx.quadraticCurveTo(0, 0, -18, wag * 0.55);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(254, 243, 199, 0.75)';
+      for (const [px, py] of [[14, -2.5], [14, 2.5], [7, -3.5], [7, 3.5], [-2, -2.2], [-2, 2.2]]) {
+        ctx.beginPath(); ctx.arc(px, py, 0.85, 0, Math.PI * 2); ctx.fill();
+      }
     }
     ctx.restore();
-    ctx.strokeStyle = '#7dd3fc';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.arc(0, 0, 14, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.arc(0, 0, 5.5, 0, Math.PI * 2); ctx.fill();
-  } else {
-    // Horizon Singularity Ark — Ultimate Pre-Big Bang Vessel
-    ctx.save();
-    ctx.rotate(time * 0.9);
-    ctx.strokeStyle = '#fde68a';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath(); ctx.ellipse(0, 0, 21, 9, 0, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.ellipse(0, 0, 21, 9, Math.PI / 3, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = '#c4b5fd';
-    ctx.beginPath(); ctx.ellipse(0, 0, 21, 9, -Math.PI / 3, 0, Math.PI * 2); ctx.stroke();
-    ctx.restore();
-    ctx.fillStyle = '#02040a';
-    ctx.beginPath(); ctx.arc(0, 0, 7.5, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath(); ctx.arc(0, 0, 7.8, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = '#fde68a';
-    ctx.beginPath(); ctx.moveTo(22, 0); ctx.lineTo(14, -4); ctx.lineTo(14, 4); ctx.closePath(); ctx.fill();
   }
   ctx.restore();
 }
 
 function getNearbyUncollectedObjects() {
-  const invZ = 1 / Math.max(0.26, camZoom);
-  const spanX = Math.min(2600, width * 0.65 * invZ);
-  const spanY = Math.min(2200, height * 0.65 * invZ);
+  const invZ = 1 / Math.max(0.08, camZoom);
+  const spanX = Math.min(4400, width * 0.65 * invZ);
+  const spanY = Math.min(3600, height * 0.65 * invZ);
   const minGx = Math.floor((cam.x - spanX) / CELL_SIZE);
   const maxGx = Math.floor((cam.x + spanX) / CELL_SIZE);
   const minGy = Math.floor((cam.y - spanY) / CELL_SIZE);
@@ -1937,180 +2646,399 @@ function finishEarthIntro(skipped = false) {
   updateHUD();
 }
 
+const REALISTIC_PLANET_CACHE = {};
+const NASA_PLANET_IMGS = {};
+for (const [k, src] of Object.entries(PLANET_IMAGES || {})) {
+  const img = new Image();
+  img.decoding = 'async';
+  img.src = src;
+  NASA_PLANET_IMGS[k] = img;
+}
+
+function getRealisticPlanetSprite(kind) {
+  if (REALISTIC_PLANET_CACHE[kind]) return REALISTIC_PLANET_CACHE[kind];
+  const size = kind === 'sun' ? 240 : 220;
+  const off = document.createElement('canvas');
+  off.width = size;
+  off.height = size;
+  const octx = off.getContext('2d');
+  const img = octx.createImageData(size, size);
+  const data = img.data;
+  const half = size * 0.5;
+  const rad = size * 0.455;
+
+  // Deterministic smooth value noise + fBm for realistic continents, clouds, craters & photosphere granulation
+  const hash = (x, y, s) => {
+    const n = Math.sin(x * 127.1 + y * 311.7 + s * 74.7) * 43758.5453123;
+    return n - Math.floor(n);
+  };
+  const vnoise = (x, y, s) => {
+    const ix = Math.floor(x), iy = Math.floor(y);
+    const fx = x - ix, fy = y - iy;
+    const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+    const a = hash(ix, iy, s), b = hash(ix + 1, iy, s);
+    const c = hash(ix, iy + 1, s), d = hash(ix + 1, iy + 1, s);
+    return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+  };
+  const fbm = (x, y, s, oct = 4) => {
+    let v = 0, amp = 0.5, freq = 1;
+    for (let o = 0; o < oct; o++) {
+      v += amp * vnoise(x * freq, y * freq, s + o * 13.3);
+      freq *= 2.05;
+      amp *= 0.5;
+    }
+    return v;
+  };
+
+  // Directional solar illumination from upper-front (where the Sun sits in the opening flight)
+  const lx = -0.14, ly = -0.82, lz = 0.55;
+
+  for (let py = 0; py < size; py++) {
+    for (let px = 0; px < size; px++) {
+      const dx = (px - half) / rad;
+      const dy = (py - half) / rad;
+      const r2 = dx * dx + dy * dy;
+      if (r2 > 1.0) continue;
+      const nz = Math.sqrt(Math.max(0, 1.0 - r2));
+      const nx = dx, ny = dy;
+      // Spherical longitude/latitude coordinates for natural 3D wrapping
+      const lon = Math.atan2(nx, nz) * 1.45;
+      const lat = Math.asin(Math.max(-1, Math.min(1, ny))) * 1.45;
+      const ndotl = nx * lx + ny * ly + nz * lz;
+      const edgeAA = r2 > 0.96 ? Math.max(0, (1.0 - r2) / 0.04) : 1.0;
+      const fresnel = Math.pow(1.0 - nz, 3.2);
+
+      let R = 0, G = 0, B = 0, A = 255 * edgeAA;
+
+      if (kind === 'earth') {
+        const cont = fbm(lon * 1.65 + 2.2, lat * 1.65 + 1.1, 1.7, 5);
+        const detail = fbm(lon * 4.5, lat * 4.5, 9.1, 3);
+        const isLand = cont > 0.51;
+        const polar = Math.abs(ny) > 0.80 + (detail - 0.5) * 0.14;
+        // Deep sapphire ocean vs sculpted green/ochre continents vs polar ice caps
+        let baseR, baseG, baseB;
+        if (polar) {
+          baseR = 226; baseG = 236; baseB = 248;
+        } else if (isLand) {
+          const elev = Math.min(1, (cont - 0.51) * 4.8);
+          const arid = fbm(lon * 2.2, lat * 2.8, 22.4, 3);
+          baseR = 46 + elev * 78 + arid * 42;
+          baseG = 78 + elev * 54 + (1 - arid) * 24;
+          baseB = 42 + elev * 28;
+        } else {
+          const depth = Math.max(0, (0.51 - cont) * 2.2);
+          baseR = 10 + (1 - depth) * 14;
+          baseG = 38 + (1 - depth) * 44;
+          baseB = 96 + (1 - depth) * 58;
+        }
+        // Swirling translucent cyclonic cloud deck
+        const warp = fbm(lon * 2.0, lat * 2.0, 41.2, 3) * 0.9;
+        const cloudRaw = fbm(lon * 2.6 + warp, lat * 3.4 - warp * 0.6, 33.1, 4);
+        const cloud = Math.max(0, Math.min(1, (cloudRaw - 0.52) * 3.1));
+        baseR = baseR * (1 - cloud) + 244 * cloud;
+        baseG = baseG * (1 - cloud) + 248 * cloud;
+        baseB = baseB * (1 - cloud) + 255 * cloud;
+
+        // Soft solar terminator + ocean specular glint
+        const diff = Math.max(0, ndotl);
+        const term = Math.pow(diff, 0.78);
+        const spec = (!isLand && !polar && cloud < 0.35 && diff > 0)
+          ? Math.pow(Math.max(0, nz * 0.85 - ny * 0.52), 26) * 0.65
+          : 0;
+        // Rayleigh blue atmospheric scattering along sunlit limb
+        const atmo = fresnel * Math.max(0.08, Math.min(1, ndotl + 0.38));
+        // Subtle warm golden city lights on the dark night-side continents!
+        const nightMask = Math.max(0, Math.min(1, (-ndotl - 0.04) * 3.2));
+        const citySpark = (isLand && !polar && cloud < 0.45 && nightMask > 0.1)
+          ? Math.pow(Math.max(0, vnoise(lon * 26, lat * 26, 77.7) - 0.78) * 4.5, 2) * nightMask
+          : 0;
+
+        R = baseR * (0.04 + term * 1.05) + spec * 240 + atmo * 72 + citySpark * 255;
+        G = baseG * (0.05 + term * 1.04) + spec * 245 + atmo * 148 + citySpark * 195;
+        B = baseB * (0.09 + term * 1.02) + spec * 255 + atmo * 255 + citySpark * 95;
+
+      } else if (kind === 'moon') {
+        const maria = fbm(lon * 1.9 + 0.8, lat * 1.9 - 0.5, 5.2, 4);
+        const craters = fbm(lon * 7.5, lat * 7.5, 19.8, 4);
+        const fine = vnoise(lon * 24, lat * 24, 61.3);
+        const albedo = (maria < 0.46 ? 78 : 148) + (craters - 0.5) * 62 + (fine - 0.5) * 20;
+        // Stark airless lunar terminator (crisp shadow, zero atmosphere)
+        const diff = Math.max(0, ndotl);
+        const lit = Math.pow(diff, 0.72);
+        R = albedo * (0.03 + lit * 1.12);
+        G = albedo * (0.03 + lit * 1.10);
+        B = albedo * (0.035 + lit * 1.06);
+
+      } else if (kind === 'venus') {
+        // Dense sulfuric acid chevron cloud bands
+        const chevron = Math.sin(lat * 4.8 + fbm(lon * 1.8, lat * 2.4, 14.2, 4) * 3.4);
+        const swirl = fbm(lon * 2.5 + chevron * 0.35, lat * 4.2, 28.6, 4);
+        const baseR = 216 + swirl * 34;
+        const baseG = 178 + swirl * 36 + chevron * 10;
+        const baseB = 112 + swirl * 34;
+        const diff = Math.max(0, ndotl);
+        const term = Math.pow(diff, 0.72);
+        const atmo = fresnel * Math.max(0.05, ndotl + 0.32);
+        R = baseR * (0.05 + term * 1.02) + atmo * 248;
+        G = baseG * (0.04 + term * 0.98) + atmo * 205;
+        B = baseB * (0.03 + term * 0.92) + atmo * 120;
+
+      } else if (kind === 'mercury') {
+        const regolith = fbm(lon * 4.2, lat * 4.2, 31.7, 5);
+        const basins = fbm(lon * 11.5, lat * 11.5, 52.1, 3);
+        const albedo = 96 + (regolith - 0.5) * 68 + (basins - 0.5) * 44;
+        const diff = Math.max(0, ndotl);
+        const lit = Math.pow(diff, 0.68);
+        R = (albedo * 1.04) * (0.025 + lit * 1.15);
+        G = (albedo * 1.00) * (0.025 + lit * 1.12);
+        B = (albedo * 0.94) * (0.025 + lit * 1.06);
+
+      } else if (kind === 'sun') {
+        // Photorealistic Solar Photosphere: boiling granulation + limb darkening + subtle sunspots!
+        const gran = fbm(lon * 6.5, lat * 6.5, 88.2, 4);
+        const cells = fbm(lon * 16.0, lat * 16.0, 102.4, 3);
+        const spot = fbm(lon * 2.4 + 1.2, lat * 2.4, 67.1, 3);
+        const isSpot = spot > 0.74 ? (spot - 0.74) * 3.4 : 0;
+        const limbDark = Math.pow(nz, 0.42);
+        const heat = Math.max(0.25, Math.min(1.18, (0.72 + gran * 0.34 + cells * 0.16 - isSpot * 0.65) * (0.48 + 0.58 * limbDark)));
+        R = Math.min(255, 255 * Math.pow(heat, 0.55));
+        G = Math.min(255, 232 * Math.pow(heat, 1.05));
+        B = Math.min(255, 165 * Math.pow(heat, 2.25));
+      }
+
+      const idx = (py * size + px) * 4;
+      data[idx] = Math.max(0, Math.min(255, R));
+      data[idx + 1] = Math.max(0, Math.min(255, G));
+      data[idx + 2] = Math.max(0, Math.min(255, B));
+      data[idx + 3] = Math.max(0, Math.min(255, A));
+    }
+  }
+  octx.putImageData(img, 0, 0);
+  REALISTIC_PLANET_CACHE[kind] = off;
+  return off;
+}
+
 function drawEarthIntro(dt) {
   const time = performance.now() * 0.001;
   const p = earthIntro.progress;
   const cx = width / 2;
   const cy = height / 2;
 
-  // Deep space warming toward golden corona as you approach the Sun
-  const warmth = Math.max(0, (p - 0.55) / 0.45);
-  const bgGrad = ctx.createRadialGradient(cx, cy - height * 0.35, 30, cx, cy, Math.max(width, height) * 0.9);
-  bgGrad.addColorStop(0, `rgba(${Math.floor(18 + 90 * warmth)}, ${Math.floor(24 + 48 * warmth)}, ${Math.floor(48 - 20 * warmth)}, 1)`);
-  bgGrad.addColorStop(1, '#02040b');
+  // Deep realistic interplanetary space (pure obsidian with faint zodiacal solar scatter near Sol)
+  const warmth = Math.max(0, (p - 0.58) / 0.42);
+  const bgGrad = ctx.createRadialGradient(cx, cy - height * 0.38, 24, cx, cy, Math.max(width, height) * 0.92);
+  bgGrad.addColorStop(0, `rgba(${Math.floor(12 + 78 * warmth)}, ${Math.floor(16 + 44 * warmth)}, ${Math.floor(32 - 14 * warmth)}, 1)`);
+  bgGrad.addColorStop(1, '#010308');
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, width, height);
 
-  // Subtle parallax starfield rushing past
+  // Crisp realistic starfield (subtle parallax, no cartoonish dots)
   for (let i = 0; i < bgDust.length; i++) {
     const d = bgDust[i];
     const sx = ((d.x + 1200) % width);
-    const sy = ((d.y + 1200 + p * 2600 * (0.4 + d.parallax)) % height);
-    ctx.fillStyle = `rgba(226, 238, 255, ${(0.25 + 0.4 * Math.abs(Math.sin(time + d.twinkle))).toFixed(2)})`;
+    const sy = ((d.y + 1200 + p * 2400 * (0.32 + d.parallax)) % height);
+    const a = 0.22 + 0.38 * Math.abs(Math.sin(time * 0.8 + d.twinkle));
+    ctx.fillStyle = `rgba(232, 242, 255, ${a.toFixed(2)})`;
     ctx.beginPath();
-    ctx.arc(sx, sy, d.r * (1 + earthIntro.boost * 0.4), 0, Math.PI * 2);
+    ctx.arc(sx, sy, Math.max(0.55, d.r * 0.85), 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Solar wind streaks intensify past Mercury
-  if (p > 0.52) {
-    const alpha = Math.min(0.45, (p - 0.52) * 0.9);
+  // Subtle orbital reference arcs in deep space for genuine astronomical scale
+  ctx.save();
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.075)';
+  ctx.lineWidth = 1;
+  for (const orbitR of [height * 0.35, height * 0.62, height * 0.92]) {
+    ctx.beginPath();
+    ctx.arc(cx, height * 0.14, orbitR + p * 120, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Subtle solar wind filaments past Mercury
+  if (p > 0.54) {
+    const alpha = Math.min(0.32, (p - 0.54) * 0.7);
     ctx.strokeStyle = `rgba(253, 230, 138, ${alpha.toFixed(2)})`;
-    ctx.lineWidth = 1.2;
-    for (let i = 0; i < 24; i++) {
+    ctx.lineWidth = 1.0;
+    for (let i = 0; i < 20; i++) {
       const lx = ((i * 97.3) % width);
-      const ly = ((time * (420 + earthIntro.boost * 350) + i * 113) % (height + 120)) - 60;
+      const ly = ((time * (440 + earthIntro.boost * 320) + i * 113) % (height + 120)) - 60;
       ctx.beginPath();
       ctx.moveTo(lx, ly);
-      ctx.lineTo(lx, ly + 28 + earthIntro.boost * 24);
+      ctx.lineTo(lx, ly + 24 + earthIntro.boost * 20);
       ctx.stroke();
     }
   }
 
-  // Helper to draw a planet with realistic shading, limb glow & scale label
-  function drawPlanet(px, py, r, coreColor, darkColor, rimColor, bandsColor, label, subLabel) {
-    if (r < 2 || px < -r - 80 || px > width + r + 80 || py < -r - 80 || py > height + r + 80) return;
+  function drawRealisticBody(kind, px, py, r, haloColor, label, subLabel) {
+    if (r < 2 || px < -r - 90 || px > width + r + 90 || py < -r - 90 || py > height + r + 90) return;
     ctx.save();
-    // Atmospheric glow
-    const glow = ctx.createRadialGradient(px, py, r * 0.85, px, py, r * 1.38);
-    glow.addColorStop(0, rimColor);
-    glow.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(px, py, r * 1.38, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Sphere body (lit from above where the Sun is)
-    const body = ctx.createRadialGradient(px - r * 0.18, py - r * 0.42, r * 0.1, px, py + r * 0.15, r * 1.05);
-    body.addColorStop(0, coreColor);
-    body.addColorStop(0.68, darkColor);
-    body.addColorStop(1, '#050814');
-    ctx.fillStyle = body;
-    ctx.beginPath();
-    ctx.arc(px, py, r, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Subtle cloud/surface bands clipped to sphere
-    if (bandsColor && r > 18) {
-      ctx.save();
+    if (haloColor) {
+      const glow = ctx.createRadialGradient(px, py - r * 0.12, r * 0.88, px, py, r * 1.24);
+      glow.addColorStop(0, haloColor);
+      glow.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(px, py, r, 0, Math.PI * 2);
-      ctx.clip();
-      ctx.fillStyle = bandsColor;
-      for (let b = -3; b <= 3; b++) {
+      ctx.arc(px, py, r * 1.24, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const realImg = NASA_PLANET_IMGS[kind];
+    if (realImg && realImg.complete && realImg.naturalWidth > 0) {
+      const drawSize = r * 2.04;
+      ctx.drawImage(realImg, px - drawSize / 2, py - drawSize / 2, drawSize, drawSize);
+      // Layer subtle realistic solar-terminator shadow on planets (sunlit top facing Our Sun, soft shadow bottom)
+      if (kind !== 'sun') {
+        ctx.save();
         ctx.beginPath();
-        ctx.ellipse(px + Math.sin(b * 1.7) * r * 0.2, py + b * r * 0.24, r * 0.88, r * 0.1, 0.12, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.arc(px, py, r * 0.99, 0, Math.PI * 2);
+        ctx.clip();
+        const term = ctx.createRadialGradient(px - r * 0.14, py - r * 0.58, r * 0.18, px, py + r * 0.18, r * 1.18);
+        term.addColorStop(0, 'rgba(255, 255, 255, 0.04)');
+        term.addColorStop(0.56, 'rgba(0, 0, 0, 0)');
+        term.addColorStop(0.84, 'rgba(2, 6, 18, 0.52)');
+        term.addColorStop(1, 'rgba(1, 3, 10, 0.86)');
+        ctx.fillStyle = term;
+        ctx.fillRect(px - r - 2, py - r - 2, r * 2 + 4, r * 2 + 4);
+        ctx.restore();
       }
-      ctx.restore();
+    } else {
+      const sprite = getRealisticPlanetSprite(kind);
+      const drawSize = r * 2.198;
+      ctx.drawImage(sprite, px - drawSize / 2, py - drawSize / 2, drawSize, drawSize);
     }
 
-    if (label && r > 14) {
-      ctx.fillStyle = 'rgba(248, 250, 252, 0.92)';
-      ctx.font = '700 12px Inter, sans-serif';
+    if (label && r > 15) {
+      ctx.fillStyle = 'rgba(241, 245, 249, 0.88)';
+      ctx.font = '600 11.5px Inter, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(label, px, py + r + 18);
       if (subLabel) {
-        ctx.fillStyle = 'rgba(148, 163, 184, 0.88)';
-        ctx.font = '500 10.5px Inter, sans-serif';
-        ctx.fillText(subLabel, px, py + r + 33);
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.82)';
+        ctx.font = '500 10px Inter, monospace';
+        ctx.fillText(subLabel, px, py + r + 32);
       }
     }
     ctx.restore();
   }
 
-  // 1. EARTH & MOON (receding dramatically from bottom-center)
-  if (p < 0.42) {
-    const t = p / 0.42;
-    const earthR = Math.max(4, 240 * Math.pow(1 - t, 1.85));
-    const earthY = height * 0.78 + t * height * 0.55;
-    const earthX = cx - t * 90;
-    drawPlanet(earthX, earthY, earthR, '#38bdf8', '#1d4ed8', 'rgba(56, 189, 248, 0.45)', 'rgba(255, 255, 255, 0.22)', 'Earth', '12,742 km');
-    // Moon orbiting nearby
-    const moonR = Math.max(2, earthR * 0.27);
-    drawPlanet(earthX + earthR * 1.45, earthY - earthR * 0.55, moonR, '#e2e8f0', '#64748b', 'rgba(226, 232, 240, 0.22)', null, earthR > 40 ? 'Moon' : '', '');
+  // 1. EARTH & MOON (photorealistic sunlit terminator, clouds, Rayleigh blue limb & night city lights)
+  if (p < 0.44) {
+    const t = p / 0.44;
+    const earthR = Math.max(4, 245 * Math.pow(1 - t, 1.85));
+    const earthY = height * 0.79 + t * height * 0.55;
+    const earthX = cx - t * 88;
+    drawRealisticBody('earth', earthX, earthY, earthR, 'rgba(56, 189, 248, 0.34)', 'Earth', '12,742 km • 1.00 AU');
+    const moonR = Math.max(2, earthR * 0.272);
+    drawRealisticBody('moon', earthX + earthR * 1.48, earthY - earthR * 0.54, moonR, null, earthR > 42 ? 'Luna' : '', earthR > 65 ? '3,474 km' : '');
   }
 
-  // 2. VENUS FLYBY (looms large on the right as you pass 0.72 AU)
+  // 2. VENUS FLYBY (0.72 AU — golden sulfuric cloud deck)
   if (p > 0.16 && p < 0.66) {
-    const vNorm = (p - 0.16) / 0.50; // 0 -> 1
+    const vNorm = (p - 0.16) / 0.50;
     const passCurve = Math.sin(vNorm * Math.PI);
-    const venusR = 14 + passCurve * 165;
-    const venusX = cx + width * 0.28 + (0.5 - passCurve) * 90;
+    const venusR = 14 + passCurve * 168;
+    const venusX = cx + width * 0.29 + (0.5 - passCurve) * 85;
     const venusY = -120 + vNorm * (height + 360);
-    drawPlanet(venusX, venusY, venusR, '#fef3c7', '#d97706', 'rgba(253, 230, 138, 0.42)', 'rgba(254, 249, 195, 0.22)', 'Venus', '12,104 km • 0.72 AU');
+    drawRealisticBody('venus', venusX, venusY, venusR, 'rgba(253, 230, 138, 0.26)', 'Venus', '12,104 km • 0.72 AU');
   }
 
-  // 3. MERCURY FLYBY (smaller, swift, sun-baked on the left at 0.39 AU)
+  // 3. MERCURY FLYBY (0.39 AU — stark airless cratered silicate regolith)
   if (p > 0.48 && p < 0.88) {
     const mNorm = (p - 0.48) / 0.40;
     const passCurve = Math.sin(mNorm * Math.PI);
-    const mercR = 9 + passCurve * 76;
-    const mercX = cx - width * 0.26 - (0.5 - passCurve) * 60;
+    const mercR = 9 + passCurve * 78;
+    const mercX = cx - width * 0.27 - (0.5 - passCurve) * 60;
     const mercY = -90 + mNorm * (height + 280);
-    drawPlanet(mercX, mercY, mercR, '#cbd5e1', '#475569', 'rgba(203, 213, 225, 0.28)', 'rgba(15, 23, 42, 0.2)', 'Mercury', '4,879 km • 0.39 AU');
+    drawRealisticBody('mercury', mercX, mercY, mercR, null, 'Mercury', '4,879 km • 0.39 AU');
   }
 
-  // 4. OUR SUN (SOL) — colossal, awe-inspiring scale growing from distant star to towering golden giant!
+  // 4. OUR SUN (SOL) — photorealistic granulation photosphere, limb darkening, coronal streamers & optical flare
   const sunScale = Math.pow(p, 2.35);
   const harvestShrink = earthIntro.collectingSun ? Math.max(0.05, 1 - earthIntro.sunHarvestT * 0.95) : 1;
   const sunR = (10 + sunScale * Math.max(width, height) * 0.62) * harvestShrink;
   const sunY = height * 0.14 - (1 - p) * 20 + (earthIntro.collectingSun ? earthIntro.sunHarvestT * (cy - height * 0.14) : 0);
 
-  // Outer Solar Corona
-  const coronaR = sunR * 2.15;
-  const corona = ctx.createRadialGradient(cx, sunY, sunR * 0.55, cx, sunY, coronaR);
-  corona.addColorStop(0, 'rgba(255, 251, 235, 0.95)');
-  corona.addColorStop(0.32, 'rgba(253, 224, 71, 0.65)');
-  corona.addColorStop(0.62, 'rgba(251, 146, 60, 0.25)');
-  corona.addColorStop(1, 'rgba(251, 146, 60, 0)');
-  ctx.fillStyle = corona;
+  // Soft, photorealistic multi-layered inverse-square solar corona (zero cartoon flares or arches)
+  const outerCoronaR = sunR * 2.85;
+  const outerCorona = ctx.createRadialGradient(cx, sunY, sunR * 0.85, cx, sunY, outerCoronaR);
+  outerCorona.addColorStop(0, 'rgba(255, 244, 214, 0.54)');
+  outerCorona.addColorStop(0.18, 'rgba(251, 191, 36, 0.28)');
+  outerCorona.addColorStop(0.44, 'rgba(234, 88, 12, 0.11)');
+  outerCorona.addColorStop(0.75, 'rgba(180, 50, 8, 0.03)');
+  outerCorona.addColorStop(1, 'rgba(180, 50, 8, 0)');
+  ctx.fillStyle = outerCorona;
   ctx.beginPath();
-  ctx.arc(cx, sunY, coronaR, 0, Math.PI * 2);
+  ctx.arc(cx, sunY, outerCoronaR, 0, Math.PI * 2);
   ctx.fill();
 
-  // Solar Photosphere
-  const sunBody = ctx.createRadialGradient(cx, sunY, sunR * 0.15, cx, sunY, sunR);
-  sunBody.addColorStop(0, '#ffffff');
-  sunBody.addColorStop(0.45, '#fef08a');
-  sunBody.addColorStop(0.82, '#f59e0b');
-  sunBody.addColorStop(1, '#ea580c');
-  ctx.fillStyle = sunBody;
+  const innerCoronaR = sunR * 1.38;
+  const innerCorona = ctx.createRadialGradient(cx, sunY, sunR * 0.90, cx, sunY, innerCoronaR);
+  innerCorona.addColorStop(0, 'rgba(255, 251, 235, 0.82)');
+  innerCorona.addColorStop(0.45, 'rgba(253, 210, 95, 0.34)');
+  innerCorona.addColorStop(1, 'rgba(251, 146, 60, 0)');
+  ctx.fillStyle = innerCorona;
   ctx.beginPath();
-  ctx.arc(cx, sunY, sunR, 0, Math.PI * 2);
+  ctx.arc(cx, sunY, innerCoronaR, 0, Math.PI * 2);
   ctx.fill();
 
-  // Solar harvest plasma streams pulling into the ship!
+  // Photorealistic NASA SDO Solar Photosphere photograph
+  drawRealisticBody('sun', cx, sunY, sunR, null, '', '');
+
   const shipY = height * 0.62;
+  const ht = earthIntro.collectingSun ? earthIntro.sunHarvestT : 0;
+
+  // Moon Jellyfish tentacles reaching upward & wrapping around Our Sun to consume it through its tendrils!
   if (earthIntro.collectingSun) {
-    ctx.strokeStyle = 'rgba(254, 240, 138, 0.78)';
-    ctx.lineWidth = 2.4;
-    for (let k = 0; k < 10; k++) {
-      const ang = (k / 10) * Math.PI * 2 + time * 4;
-      const sx = cx + Math.cos(ang) * sunR * 0.7;
-      const sy = sunY + Math.sin(ang) * sunR * 0.7;
+    const reach = Math.min(1, ht * 2.1); // extends smoothly to embrace the Sun
+    ctx.save();
+    for (let t = -4; t <= 4; t++) {
+      const frac = t / 4; // -1..1
+      const baseX = cx + frac * 11;
+      const baseY = shipY + 3;
+      // Target point wraps gracefully around the Sun's limb & narrows as the Sun is drawn in
+      const wrapAngle = Math.PI * 0.5 - frac * (1.28 + reach * 0.48);
+      const wrapRad = sunR * (0.96 - ht * 0.25);
+      const tipX = cx + Math.cos(wrapAngle) * wrapRad * (0.85 + 0.15 * Math.sin(time * 2.4 + t));
+      const tipY = sunY + Math.sin(wrapAngle) * wrapRad * 0.88 - Math.abs(frac) * sunR * 0.28 * reach;
+
+      // Interpolate tip from trailing downward -> reaching upward to embrace the Sun
+      const endX = baseX + (tipX - baseX) * reach;
+      const endY = baseY + (tipY - baseY) * reach;
+      const midX = (baseX + endX) * 0.5 + frac * (28 + sunR * 0.26 * reach) + Math.sin(time * 3.8 + t * 0.9) * 8;
+      const midY = (baseY + endY) * 0.5 + Math.cos(time * 3.2 + t * 1.1) * 10;
+
+      // Bioluminescent translucent tentacle glowing warm gold near the Sun, cyan-white near the bell
+      const tGrad = ctx.createLinearGradient(baseX, baseY, endX, endY);
+      tGrad.addColorStop(0, 'rgba(224, 242, 254, 0.86)');
+      tGrad.addColorStop(0.45, 'rgba(253, 230, 138, 0.78)');
+      tGrad.addColorStop(1, 'rgba(251, 146, 60, 0.58)');
+      ctx.strokeStyle = tGrad;
+      ctx.lineWidth = Math.abs(t) <= 1 ? 2.1 : 1.35;
+      ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(sx, sy);
-      ctx.quadraticCurveTo(cx + Math.sin(ang) * 90, (sy + shipY) / 2, cx, shipY);
+      ctx.moveTo(baseX, baseY);
+      ctx.quadraticCurveTo(midX, midY, endX, endY);
       ctx.stroke();
+
+      // Golden solar plasma pearls flowing DOWN each tentacle from the Sun into the jellyfish's bell!
+      for (let b = 0; b < 3; b++) {
+        const flow = (1 - ((time * 1.35 + b * 0.33 + (t + 4) * 0.11) % 1));
+        const inv = 1 - flow;
+        const px = inv * inv * baseX + 2 * inv * flow * midX + flow * flow * endX;
+        const py = inv * inv * baseY + 2 * inv * flow * midY + flow * flow * endY;
+        ctx.fillStyle = flow > 0.5 ? 'rgba(255, 251, 235, 0.92)' : 'rgba(253, 224, 71, 0.88)';
+        ctx.beginPath();
+        ctx.arc(px, py, 1.8 + Math.sin(flow * Math.PI) * 1.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
+    ctx.restore();
   }
 
-  // Draw the player's vessel gliding upward toward Our Sun
+  // Draw the player's celestial Moon Jellyfish gliding upward (with tentacles embracing Sun during harvest)
   ship.angle = -Math.PI / 2; ship.vx = 0; ship.vy = -(180 + earthIntro.boost * 180);
-  drawShipHull(cx, shipY, time);
+  drawShipHull(cx, shipY, time, earthIntro.collectingSun ? { tentaclesWrappingSun: true, sunWarmth: ht } : null);
 
-  // Flash transition at the climax of solar collection
   if (earthIntro.collectingSun && earthIntro.sunHarvestT > 0.65) {
     const fAlpha = ((earthIntro.sunHarvestT - 0.65) / 0.35) * 0.82;
     ctx.fillStyle = `rgba(255, 251, 235, ${Math.min(0.82, fAlpha).toFixed(2)})`;
@@ -2166,57 +3094,148 @@ function updateNavigationAndWorld(dt) {
 
   const stats = state.getShipStats();
   const inVoid = isVoidAt(ship.x, ship.y);
-  const voidBoost = inVoid ? 1.25 : 1.0;
+  const voidBoost = (inVoid ? 1.25 : 1.0) * (state.slingshotTimer > 0 ? 1.55 : 1.0);
   const accel = stats.accel * voidBoost;
   const maxSpd = stats.maxSpeed * voidBoost;
 
   let ax = 0, ay = 0;
+  let manualSteer = false;
+  let whaleAutoPilot = false;
   if (keys['KeyW'] || keys['ArrowUp']) ay -= 1;
   if (keys['KeyS'] || keys['ArrowDown']) ay += 1;
   if (keys['KeyA'] || keys['ArrowLeft']) ax -= 1;
   if (keys['KeyD'] || keys['ArrowRight']) ax += 1;
 
+  const applyCrispManualThrust = (dirX, dirY, mag = 1.0) => {
+    manualSteer = true;
+    // Rapid, responsive manual turning: blend velocity sharply toward desired heading
+    const desiredVx = dirX * maxSpd * mag;
+    const desiredVy = dirY * maxSpd * mag;
+    const turnBlend = Math.min(1, dt * 8.2);
+    ship.vx += (desiredVx - ship.vx) * turnBlend;
+    ship.vy += (desiredVy - ship.vy) * turnBlend;
+  };
+
   if (ax !== 0 || ay !== 0) {
     const len = Math.hypot(ax, ay);
-    ax /= len; ay /= len;
-    ship.vx += ax * accel * dt;
-    ship.vy += ay * accel * dt;
+    applyCrispManualThrust(ax / len, ay / len, 1.0);
     state.registerActiveInput(0.025 * dt * 10);
-  } else if (pointer.down && !mapOpen) {
+  } else if (mobileJoy.active && (Math.abs(mobileJoy.dx) > 0.01 || Math.abs(mobileJoy.dy) > 0.01)) {
+    const jLen = Math.min(1, Math.hypot(mobileJoy.dx, mobileJoy.dy));
+    applyCrispManualThrust(mobileJoy.dx / Math.max(0.01, jLen), mobileJoy.dy / Math.max(0.01, jLen), jLen);
+    state.registerActiveInput(0.025 * dt * 10);
+  } else if (mobileControlMode === 'tilt' && !mapOpen && !drawerOpen && !settingsOpen && (Math.abs(tiltState.dx) > 0.02 || Math.abs(tiltState.dy) > 0.02)) {
+    const tLen = Math.min(1, Math.hypot(tiltState.dx, tiltState.dy));
+    applyCrispManualThrust(tiltState.dx / Math.max(0.01, tLen), tiltState.dy / Math.max(0.01, tLen), tLen);
+    state.registerActiveInput(0.022 * dt * 10);
+  } else if (pointer.down && !mapOpen && (mobileControlMode === 'drag' || !isTouchPrimaryDevice())) {
     const targetWx = cam.x + (pointer.screenX - width / 2);
     const targetWy = cam.y + (pointer.screenY - height / 2);
     const dx = targetWx - ship.x;
     const dy = targetWy - ship.y;
     const dist = Math.hypot(dx, dy);
     if (dist > 14) {
-      const pull = Math.min(1, dist / 180);
-      ship.vx += (dx / dist) * accel * pull * dt;
-      ship.vy += (dy / dist) * accel * pull * dt;
+      const pull = Math.min(1, dist / 140);
+      applyCrispManualThrust(dx / dist, dy / dist, pull);
       state.registerActiveInput(0.02 * dt * 10);
     }
-  } else if (state.fullUniverseUnlocked && state.autoPilotUnlocked && state.autoPilotEnabled) {
-    // Auto-Pilot Harvester: follow plotted waypoints first, else seek nearest uncollected star/gas/black hole
-    let targetX = null, targetY = null;
+  } else if (state.autoPilotUnlocked && state.autoPilotEnabled) {
+    // Fluid Swimming Auto-Pilot: commit to distant major cluster centers of mass and glide
+    // smoothly with damped angular inertia + gentle fish-like undulation (zero jerky darting!)
+    whaleAutoPilot = true;
+    const nowSecAP = performance.now() * 0.001;
+    autoPilotCommitTimer = Math.max(0, autoPilotCommitTimer - dt);
+
     if (waypoints.length) {
-      targetX = waypoints[0].x;
-      targetY = waypoints[0].y;
+      autoPilotTarget = { x: waypoints[0].x, y: waypoints[0].y };
     } else {
-      const scan = getNearbyUncollectedObjects();
-      let bestD = Infinity;
-      for (const obj of [...scan.stars, ...scan.gas, ...scan.blackHoles]) {
-        const d = Math.hypot(obj.x - ship.x, obj.y - ship.y);
-        if (d < bestD) { bestD = d; targetX = obj.x; targetY = obj.y; }
+      const distToCurrent = autoPilotTarget
+        ? Math.hypot(autoPilotTarget.x - ship.x, autoPilotTarget.y - ship.y)
+        : 0;
+      const needsNewCluster = !autoPilotTarget || distToCurrent < 115 || autoPilotCommitTimer <= 0;
+      if (needsNewCluster) {
+        const candidates = getUncollectedAroundPoint(ship.x, ship.y, 5);
+        if (candidates.length) {
+          const fwdX = Math.cos(ship.angle);
+          const fwdY = Math.sin(ship.angle);
+          const objWeight = (o) => (o._kind === 'blackhole' ? 10.0 : (o._kind === 'gas' ? 5.0 : 1.0));
+          const seeds = candidates.slice(0, 42);
+          let bestScore = -1;
+          let chosen = null;
+          for (let sIdx = 0; sIdx < seeds.length; sIdx++) {
+            const seed = seeds[sIdx];
+            let sumW = 0, cx = 0, cy = 0;
+            for (let j = 0; j < candidates.length; j++) {
+              const o = candidates[j];
+              const d2 = (o.x - seed.x) * (o.x - seed.x) + (o.y - seed.y) * (o.y - seed.y);
+              if (d2 <= 270 * 270) {
+                const w = objWeight(o);
+                sumW += w;
+                cx += o.x * w;
+                cy += o.y * w;
+              }
+            }
+            if (sumW <= 0) continue;
+            cx /= sumW;
+            cy /= sumW;
+            const distShip = Math.hypot(cx - ship.x, cy - ship.y);
+            // Ignore tiny crumbs right under the nose so the ship swims in long, tranquil arcs
+            if (distShip < 165) continue;
+            const dotFwd = ((cx - ship.x) * fwdX + (cy - ship.y) * fwdY) / Math.max(1, distShip);
+            // Strong forward-cone preference prevents abrupt U-turns
+            const forwardBias = 0.25 + 0.75 * Math.max(0, (dotFwd + 0.35) / 1.35);
+            const score = (sumW * forwardBias) / (1 + distShip / 720);
+            if (score > bestScore) {
+              bestScore = score;
+              chosen = { x: cx, y: cy };
+            }
+          }
+          if (!chosen) {
+            // Fall back to a smooth point ahead in the direction of the densest nearby object
+            const farCand = candidates.find((c) => Math.hypot(c.x - ship.x, c.y - ship.y) > 140) || candidates[0];
+            chosen = { x: farCand.x, y: farCand.y };
+          }
+          autoPilotTarget = chosen;
+          autoPilotCommitTimer = 4.5;
+        } else {
+          autoPilotTarget = null;
+        }
       }
     }
-    if (targetX !== null) {
-      const dx = targetX - ship.x;
-      const dy = targetY - ship.y;
-      const dist = Math.hypot(dx, dy) || 1;
-      ship.vx += (dx / dist) * accel * 0.88 * dt;
-      ship.vy += (dy / dist) * accel * 0.88 * dt;
+
+    if (autoPilotTarget) {
+      if (!autoPilotAim) {
+        autoPilotAim = { x: autoPilotTarget.x, y: autoPilotTarget.y };
+      } else {
+        // Smoothly glide the aim point toward the new cluster center so heading never snaps
+        const aimLerp = Math.min(1, dt * 1.15);
+        autoPilotAim.x += (autoPilotTarget.x - autoPilotAim.x) * aimLerp;
+        autoPilotAim.y += (autoPilotTarget.y - autoPilotAim.y) * aimLerp;
+      }
+      const desiredAngle = Math.atan2(autoPilotAim.y - ship.y, autoPilotAim.x - ship.x);
+      let angDiff = desiredAngle - ship.angle;
+      while (angDiff > Math.PI) angDiff -= Math.PI * 2;
+      while (angDiff < -Math.PI) angDiff += Math.PI * 2;
+
+      // Gentle, organic fish-swimming undulation layered onto damped angular inertia
+      const swimSway = Math.sin(nowSecAP * 1.15) * 0.14;
+      const desiredAngVel = Math.max(-0.92, Math.min(0.92, (angDiff + swimSway) * 0.9));
+      shipAngVel += (desiredAngVel - shipAngVel) * Math.min(1, dt * 2.1);
+      ship.angle += shipAngVel * dt;
+
+      // Tranquil, uninterrupted gliding speed (gently eases on wider curves, never stops/stutters)
+      const curveSlow = 1.0 - Math.min(0.18, Math.abs(angDiff) * 0.08);
+      const cruiseSpd = maxSpd * 0.78 * curveSlow;
+      const goalVx = Math.cos(ship.angle) * cruiseSpd;
+      const goalVy = Math.sin(ship.angle) * cruiseSpd;
+      ship.vx += (goalVx - ship.vx) * Math.min(1, dt * 1.85);
+      ship.vy += (goalVy - ship.vy) * Math.min(1, dt * 1.85);
     } else {
-      ship.vx += Math.cos(performance.now() * 0.0003) * accel * 0.35 * dt;
-      ship.vy += Math.sin(performance.now() * 0.00025) * accel * 0.35 * dt;
+      const gentleDrift = Math.sin(nowSecAP * 0.45) * 0.18;
+      shipAngVel += (gentleDrift - shipAngVel) * Math.min(1, dt * 1.5);
+      ship.angle += shipAngVel * dt;
+      ship.vx += (Math.cos(ship.angle) * maxSpd * 0.48 - ship.vx) * Math.min(1, dt * 1.5);
+      ship.vy += (Math.sin(ship.angle) * maxSpd * 0.48 - ship.vy) * Math.min(1, dt * 1.5);
     }
   } else {
     ship.vx += Math.cos(performance.now() * 0.0002) * 8 * dt;
@@ -2230,14 +3249,27 @@ function updateNavigationAndWorld(dt) {
       autoBuyTimer = 0;
       const bought = state.autoBuyCheapestUpgrade();
       if (bought) {
-        triggerShipUpgradeFX(`⚡ Auto: ${bought.name}`, '#a7f3d0');
+        if (bought._isEvolution) {
+          audio.playUpgrade();
+          startEvolutionAnimation(bought.prevHullId, bought);
+        } else {
+          triggerShipUpgradeFX(`⚡ Auto: ${bought.name}`, '#a7f3d0');
+        }
         if (drawerOpen && activeTab === 'upgrades') renderSidePanel();
       }
     }
   }
+  if (evolutionAnim.active) {
+    evolutionAnim.t += dt;
+    if (evolutionAnim.t >= evolutionAnim.duration) {
+      evolutionAnim.active = false;
+      evolutionAnim.t = evolutionAnim.duration;
+    }
+  }
   if (upgradeGlowPulse > 0) upgradeGlowPulse = Math.max(0, upgradeGlowPulse - dt * 1.4);
 
-  const damp = Math.pow(0.18, dt);
+
+  const damp = manualSteer ? Math.pow(0.32, dt) : (whaleAutoPilot ? Math.pow(0.90, dt) : Math.pow(0.18, dt));
   ship.vx *= damp;
   ship.vy *= damp;
   const speed = Math.hypot(ship.vx, ship.vy);
@@ -2249,14 +3281,29 @@ function updateNavigationAndWorld(dt) {
   const prevX = ship.x, prevY = ship.y;
   ship.x += ship.vx * dt;
   ship.y += ship.vy * dt;
+  liveSpeedPx = Math.hypot(ship.vx, ship.vy);
   state.distanceTraveledWorld += Math.hypot(ship.x - prevX, ship.y - prevY);
+  // Subtle velocity-coupled camera pullback so higher speeds visibly widen your cosmic horizon
+  const speedNorm = Math.min(1, Math.max(0, (liveSpeedPx - 140) / 560));
+  const targetSpeedZoom = state.slingshotTimer > 0 ? 0.80 : (1.0 - speedNorm * 0.14);
+  speedZoomFactor += (targetSpeedZoom - speedZoomFactor) * Math.min(1, dt * 2.8);
+  // Subtle measured sector-crossing chime/floater
+  const curSc = getSectorCoords(ship.x, ship.y);
+  const curSecKey = `${curSc.sx},${curSc.sy}`;
+  if (lastSectorKey && lastSectorKey !== curSecKey && gameEntered) {
+    const secLy = Math.round(SECTOR_SIZE * LY_PER_WORLD_UNIT);
+    const secSt = getSectorStats(curSc.sx, curSc.sy, state.collectedStarIds);
+    floaters.push({ x: ship.x, y: ship.y - 34, text: `Sector ${secSt.code} • ${secLy} ly grid`, life: 1.1, color: 'rgba(148, 163, 184, 0.82)' });
+  }
+  lastSectorKey = curSecKey;
 
-  if (speed > 8) {
+  if (speed > 8 && !whaleAutoPilot) {
     const targetAngle = Math.atan2(ship.vy, ship.vx);
     let diff = targetAngle - ship.angle;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
-    ship.angle += diff * Math.min(1, dt * 7);
+    const turnGain = manualSteer ? 18.0 : 7.0;
+    ship.angle += diff * Math.min(1, dt * turnGain);
   }
 
   cam.x += (ship.x - cam.x) * Math.min(1, dt * 4.2);
@@ -2284,9 +3331,18 @@ function updateNavigationAndWorld(dt) {
   const reg = getRegionAt(ship.x, ship.y);
 
   for (const s of nearby.stars) {
-    const dist = Math.hypot(ship.x - s.x, ship.y - s.y);
+    const dx = ship.x - s.x;
+    const dy = ship.y - s.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    // Tactile Magnetic Star Pull: stars visibly curve & accelerate into your hull when inside pull aura!
+    if (dist < pullRadius * 1.15 && dist > 10) {
+      const pullStrength = (1 - dist / (pullRadius * 1.15)) * 340;
+      s.x += (dx / dist) * pullStrength * dt;
+      s.y += (dy / dist) * pullStrength * dt;
+    }
     if (dist < pullRadius * 0.62) {
       if (state.markObjectCollected(s.id, reg.id, 'star')) {
+        const chain = state.registerHarvestChain();
         checkCurrentSectorCleared(s.x, s.y);
         if (mapOpen) renderStarMap();
         const gain = state.getActivePowerPerStar().mul(s.massMult || 1);
@@ -2294,8 +3350,9 @@ function updateNavigationAndWorld(dt) {
         found.forEach(showDiscoveryToast);
         state.registerActiveInput(0.08);
         spawnStardustBurst(s.x, s.y, s.core, 7);
-        floaters.push({ x: s.x, y: s.y - 10, text: `+${gain.format()} M☉`, color: s.core, life: 1.05 });
-        audio.playHarvest(harvestNoteCounter++);
+        const chainTag = chain >= 3 ? ` (${chain}×)` : '';
+        floaters.push({ x: s.x, y: s.y - 10, text: `+${gain.format()} M☉${chainTag}`, color: chain >= 5 ? '#fde68a' : s.core, life: 1.05 });
+        audio.playHarvest(harvestNoteCounter++, chain);
       }
     }
   }
@@ -2324,6 +3381,13 @@ function updateNavigationAndWorld(dt) {
       const gPull = (bh.supermassive ? 85 : 48) * (1 - dist / (bh.r * 9));
       ship.vx += (dx / dist) * gPull * dt;
       ship.vy += (dy / dist) * gPull * dt;
+      // Gravity Slingshot Boost when skimming close to the accretion disk at speed!
+      if (dist < bh.r * 4.5 && dist > bh.r * 1.4 && speed > maxSpd * 0.45 && state.slingshotTimer <= 0.5) {
+        state.triggerSlingshotBoost();
+        audio.playSlingshot();
+        shockwaves.push({ x: ship.x, y: ship.y, r: 12, maxR: 190, life: 1.1, color: '#38bdf8' });
+        floaters.push({ x: ship.x, y: ship.y - 28, text: '⚡ Gravity Slingshot! ×2.0 Yield +55% Speed', color: '#7dd3fc', life: 2.2 });
+      }
     }
     if (dist < bh.r + pullRadius * 0.42) {
       if (state.markObjectCollected(bh.id, reg.id, 'blackhole')) {
@@ -2343,14 +3407,20 @@ function updateNavigationAndWorld(dt) {
   for (const lm of landmarks) {
     if (lm.inspectedCooldown > 0) lm.inspectedCooldown -= dt;
     const d = Math.hypot(ship.x - lm.x, ship.y - lm.y);
-    if (d < lm.r + 22 && lm.inspectedCooldown <= 0) {
-      lm.inspectedCooldown = 40;
-      if (!state.discoveredIds.includes(lm.entry.id)) state.discoveredIds.push(lm.entry.id);
-      const bonus = state.getActivePowerPerStar().mul(10);
-      state.addStars(bonus);
-      spawnStardustBurst(lm.x, lm.y, '#fde68a', 18);
-      floaters.push({ x: lm.x, y: lm.y - 18, text: `✦ ${lm.entry.name} (+${bonus.format()} M☉)`, color: '#fde68a', life: 1.8 });
-      showDiscoveryToast(lm.entry, 3500, true);
+    if (d < lm.r + 26 && lm.inspectedCooldown <= 0) {
+      lm.inspectedCooldown = 45;
+      const isFirstDiscovery = state.discoverCodexLandmark(lm.entry.id);
+      if (isFirstDiscovery) {
+        const bonus = state.getActivePowerPerStar().mul(12);
+        state.addStars(bonus);
+        spawnStardustBurst(lm.x, lm.y, '#fde68a', 24);
+        shockwaves.push({ x: lm.x, y: lm.y, r: 10, maxR: 130, life: 1.0, color: '#fde68a' });
+        floaters.push({ x: lm.x, y: lm.y - 18, text: `✦ Discovered: ${lm.entry.name} (+${bonus.format()} M☉)`, color: '#fde68a', life: 2.2 });
+        showDiscoveryToast(lm.entry, 3500, true);
+      } else {
+        // Revisiting an already-discovered landmark: show quiet non-intrusive toast without re-narrating
+        showDiscoveryToast(lm.entry, 3500, true);
+      }
     }
   }
 
@@ -2373,32 +3443,53 @@ function updateNavigationAndWorld(dt) {
   if (droneFleet.length > desiredDrones) droneFleet.length = desiredDrones;
 
   const focusAnchor = getCollectorFocusAnchor();
-  const focusObjs = getUncollectedAroundPoint(focusAnchor.x, focusAnchor.y, 3);
-  // Pre-Big Bang: drone speed mirrors ship speed (0.85x–1.0x); post-Big Bang Infinite Mode unlocks 1.6x overdrive
-  const droneSpeed = Math.max(185, stats.maxSpeed * (state.isInfiniteMode() ? 1.6 : Math.min(1.0, 0.72 + state.getAutomationMirrorRatio() * 0.28)));
+  const isEscortMode = (state.collectorFocusMode || 'escort') === 'escort';
+  const rawFocusObjs = getUncollectedAroundPoint(focusAnchor.x, focusAnchor.y, isEscortMode ? 2 : 3);
+  // In Escort mode, probes stay tightly tethered to the main ship and sweep stragglers in its flanks & wake
+  const focusObjs = isEscortMode
+    ? rawFocusObjs.filter((o) => Math.hypot(o.x - ship.x, o.y - ship.y) <= 360)
+    : rawFocusObjs;
+  // Escort probes match the main ship's speed (with catch-up overdrive if the ship boosts ahead)
+  const baseDroneSpeed = Math.max(210, stats.maxSpeed * (state.isInfiniteMode() ? 1.6 : 1.05));
   const nowSec = performance.now() * 0.001;
-  // Harvest cooldown per drone ensures total fleet mirrors active engagement (never outperforms it) before Big Bang
-  const harvestCooldown = state.isInfiniteMode() ? 0.35 : Math.max(1.2, 2.8 - state.getAutomationMirrorRatio() * 1.4);
+  const harvestCooldown = state.isInfiniteMode() ? 0.35 : Math.max(1.1, 2.5 - state.getAutomationMirrorRatio() * 1.25);
+
+  const shipBackX = -Math.cos(ship.angle);
+  const shipBackY = -Math.sin(ship.angle);
+  const shipSideX = -shipBackY;
+  const shipSideY = shipBackX;
 
   for (let i = 0; i < droneFleet.length; i++) {
     const d = droneFleet[i];
     if (d.cd === undefined) d.cd = 0;
     if (d.cd > 0) d.cd -= dt;
-    let tx = focusAnchor.x + Math.cos(nowSec * (0.65 + (i % 3) * 0.2) + d.phase) * (state.collectorFocusMode === 'escort' ? d.ring : d.ring * 2.2);
-    let ty = focusAnchor.y + Math.sin(nowSec * (0.65 + (i % 3) * 0.2) + d.phase) * (state.collectorFocusMode === 'escort' ? d.ring : d.ring * 2.2);
+
+    // Wingman / wake escort formation around the main ship
+    const sideSign = i % 2 === 0 ? 1 : -1;
+    const rank = Math.floor(i / 2) + 1;
+    const flankOffset = (48 + rank * 22) * sideSign;
+    const wakeOffset = 34 + rank * 20;
+    let tx = isEscortMode
+      ? ship.x + shipBackX * wakeOffset + shipSideX * flankOffset + Math.cos(nowSec * 1.2 + d.phase) * 14
+      : focusAnchor.x + Math.cos(nowSec * (0.65 + (i % 3) * 0.2) + d.phase) * (d.ring * 2.2);
+    let ty = isEscortMode
+      ? ship.y + shipBackY * wakeOffset + shipSideY * flankOffset + Math.sin(nowSec * 1.2 + d.phase) * 14
+      : focusAnchor.y + Math.sin(nowSec * (0.65 + (i % 3) * 0.2) + d.phase) * (d.ring * 2.2);
     d.beamTarget = null;
 
-    if (focusObjs.length) {
+    const distFromShip = Math.hypot(d.x - ship.x, d.y - ship.y);
+    const mustCatchUp = isEscortMode && distFromShip > 410;
+
+    if (!mustCatchUp && focusObjs.length) {
       const cand = focusObjs[i % focusObjs.length];
       if (cand && !state.collectedStarIds.has(cand.id)) {
         tx = cand.x;
         ty = cand.y;
         const distToCand = Math.hypot(cand.x - d.x, cand.y - d.y);
-        if (distToCand < 145) {
+        if (distToCand < 150) {
           d.beamTarget = { x: cand.x, y: cand.y };
         }
-        // Physically clear stars, gas clouds, and black holes in the selected section!
-        if (distToCand < 32 && d.cd <= 0) {
+        if (distToCand < 34 && d.cd <= 0) {
           const dReg = getRegionAt(cand.x, cand.y);
           if (state.markObjectCollected(cand.id, dReg.id, cand._kind || 'star')) {
             d.cd = harvestCooldown;
@@ -2415,11 +3506,12 @@ function updateNavigationAndWorld(dt) {
     const dx = tx - d.x;
     const dy = ty - d.y;
     const dist = Math.hypot(dx, dy) || 1;
-    const desiredSpd = Math.min(droneSpeed * d.speedBias, dist * 3.8);
+    const spdCap = mustCatchUp ? baseDroneSpeed * 1.45 : baseDroneSpeed * d.speedBias;
+    const desiredSpd = Math.min(spdCap, dist * 4.4);
     const dvx = (dx / dist) * desiredSpd;
     const dvy = (dy / dist) * desiredSpd;
-    d.vx += (dvx - d.vx) * Math.min(1, dt * 4.5);
-    d.vy += (dvy - d.vy) * Math.min(1, dt * 4.5);
+    d.vx += (dvx - d.vx) * Math.min(1, dt * 6.0);
+    d.vy += (dvy - d.vy) * Math.min(1, dt * 6.0);
     d.x += d.vx * dt;
     d.y += d.vy * dt;
     if (Math.hypot(d.vx, d.vy) > 6) d.angle = Math.atan2(d.vy, d.vx);
@@ -2498,6 +3590,9 @@ function drawCosmos(dt) {
   const halfH = height / 2;
   const time = performance.now() * 0.001;
 
+  const warpIntensity = Math.min(1, Math.max(0, (liveSpeedPx - 165) / 420)) * (state.slingshotTimer > 0 ? 1.45 : 1.0);
+  const velDirX = liveSpeedPx > 1 ? ship.vx / liveSpeedPx : 0;
+  const velDirY = liveSpeedPx > 1 ? ship.vy / liveSpeedPx : 0;
   for (const d of bgDust) {
     const span = 2400;
     const rx = ((d.x - cam.x * d.parallax) % span + span * 1.5) % span - span / 2;
@@ -2505,21 +3600,87 @@ function drawCosmos(dt) {
     const sx = halfW + rx, sy = halfH + ry;
     if (sx < -4 || sx > width + 4 || sy < -4 || sy > height + 4) continue;
     const a = 0.22 + 0.3 * (0.5 + 0.5 * Math.sin(time * 1.3 + d.twinkle));
-    ctx.fillStyle = `rgba(226, 238, 255, ${a.toFixed(2)})`;
-    ctx.beginPath();
-    ctx.arc(sx, sy, d.r, 0, Math.PI * 2);
-    ctx.fill();
+    if (warpIntensity > 0.06 && d.parallax > 0.14) {
+      const streakLen = (6 + 26 * warpIntensity) * d.parallax;
+      ctx.strokeStyle = state.slingshotTimer > 0
+        ? `rgba(253, 230, 138, ${(a * 0.85).toFixed(2)})`
+        : `rgba(186, 230, 253, ${(a * 0.78).toFixed(2)})`;
+      ctx.lineWidth = Math.max(0.8, d.r * 0.9);
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx - velDirX * streakLen, sy - velDirY * streakLen);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = `rgba(226, 238, 255, ${a.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, d.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   const stats = state.getShipStats();
   const pullRadius = stats.pullRadius;
   const nearby = getNearbyUncollectedObjects();
 
-  // Apply smooth in-flight camera zoom transform around viewport center
+  // Apply smooth in-flight camera zoom (manual zoom * subtle velocity pullback)
+  const effectiveZoom = Math.max(0.05, Math.min(1.45, camZoom * speedZoomFactor));
   ctx.save();
   ctx.translate(halfW, halfH);
-  ctx.scale(camZoom, camZoom);
+  ctx.scale(effectiveZoom, effectiveZoom);
   ctx.translate(-halfW, -halfH);
+
+  // Subtle Measured Cosmic Coordinate Grid (aligned to SECTOR_SIZE so movement & speed feel physically grounded)
+  if (gameEntered) {
+    const viewW = width / effectiveZoom;
+    const viewH = height / effectiveZoom;
+    const minWX = cam.x - viewW * 0.6;
+    const maxWX = cam.x + viewW * 0.6;
+    const minWY = cam.y - viewH * 0.6;
+    const maxWY = cam.y + viewH * 0.6;
+    const gridStride = effectiveZoom < 0.12 ? 4 : (effectiveZoom < 0.24 ? 2 : 1);
+    const startSX = Math.floor(minWX / (SECTOR_SIZE * gridStride)) * gridStride;
+    const endSX = Math.ceil(maxWX / (SECTOR_SIZE * gridStride)) * gridStride;
+    const startSY = Math.floor(minWY / (SECTOR_SIZE * gridStride)) * gridStride;
+    const endSY = Math.ceil(maxWY / (SECTOR_SIZE * gridStride)) * gridStride;
+
+    ctx.save();
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.065)';
+    ctx.lineWidth = 1 / effectiveZoom;
+    ctx.beginPath();
+    for (let sxIdx = startSX; sxIdx <= endSX; sxIdx += gridStride) {
+      const wx = halfW + (sxIdx * SECTOR_SIZE - cam.x);
+      ctx.moveTo(wx, halfH + (minWY - cam.y));
+      ctx.lineTo(wx, halfH + (maxWY - cam.y));
+    }
+    for (let syIdx = startSY; syIdx <= endSY; syIdx += gridStride) {
+      const wy = halfH + (syIdx * SECTOR_SIZE - cam.y);
+      ctx.moveTo(halfW + (minWX - cam.x), wy);
+      ctx.lineTo(halfW + (maxWX - cam.x), wy);
+    }
+    ctx.stroke();
+
+    // Crisp crosshair ticks & subtle coordinate labels at sector intersections
+    const tick = 6 / effectiveZoom;
+    ctx.strokeStyle = 'rgba(125, 211, 252, 0.16)';
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.24)';
+    ctx.font = `600 ${Math.round(9.5 / Math.max(0.18, effectiveZoom))}px Inter, monospace`;
+    ctx.textAlign = 'left';
+    for (let sxIdx = startSX; sxIdx <= endSX; sxIdx += gridStride) {
+      for (let syIdx = startSY; syIdx <= endSY; syIdx += gridStride) {
+        const ix = halfW + (sxIdx * SECTOR_SIZE - cam.x);
+        const iy = halfH + (syIdx * SECTOR_SIZE - cam.y);
+        ctx.beginPath();
+        ctx.moveTo(ix - tick, iy); ctx.lineTo(ix + tick, iy);
+        ctx.moveTo(ix, iy - tick); ctx.lineTo(ix, iy + tick);
+        ctx.stroke();
+        if (effectiveZoom >= 0.42) {
+          const distFromSol = Math.round(Math.hypot(sxIdx * SECTOR_SIZE, syIdx * SECTOR_SIZE) * LY_PER_WORLD_UNIT);
+          ctx.fillText(`${distFromSol.toLocaleString('en-US')} ly`, ix + 8 / effectiveZoom, iy - 6 / effectiveZoom);
+        }
+      }
+    }
+    ctx.restore();
+  }
 
   const shipSx = halfW + (ship.x - cam.x);
   const shipSy = halfH + (ship.y - cam.y);
@@ -2556,7 +3717,7 @@ function drawCosmos(dt) {
   for (const g of nearby.gas) {
     const gx = halfW + (g.x - cam.x);
     const gy = halfH + (g.y - cam.y);
-    const padG = g.r + Math.max(60, width * (1 / Math.max(0.28, camZoom)));
+    const padG = g.r + Math.max(60, width * (1 / Math.max(0.06, camZoom)));
     if (gx < -padG || gx > width + padG || gy < -padG || gy > height + padG) continue;
     drawNebularGas(gx, gy, g, time);
   }
@@ -2583,7 +3744,7 @@ function drawCosmos(dt) {
   for (const s of nearby.stars) {
     const sx = halfW + (s.x - cam.x);
     const sy = halfH + (s.y - cam.y);
-    const padS = Math.max(60, width * (1 / Math.max(0.28, camZoom)));
+    const padS = Math.max(60, width * (1 / Math.max(0.06, camZoom)));
     if (sx < -padS || sx > width + padS || sy < -padS || sy > height + padS) continue;
     const dist = Math.hypot(ship.x - s.x, ship.y - s.y);
     if (dist < pullRadius && gameEntered) {
@@ -2601,7 +3762,7 @@ function drawCosmos(dt) {
   for (const bh of nearby.blackHoles) {
     const bx = halfW + (bh.x - cam.x);
     const by = halfH + (bh.y - cam.y);
-    const padB = Math.max(100, width * (1 / Math.max(0.28, camZoom)));
+    const padB = Math.max(100, width * (1 / Math.max(0.06, camZoom)));
     if (bx < -padB || bx > width + padB || by < -padB || by > height + padB) continue;
     drawBlackHole(bx, by, bh, time);
   }
@@ -2669,18 +3830,115 @@ function drawCosmos(dt) {
       ctx.lineTo(tx, ty);
       ctx.stroke();
     }
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(52, 211, 153, 0.32)' : 'rgba(253, 230, 138, 0.30)';
+    // 5-Tier Evolving Bioluminescent Pilot Fish School!
+    const pilotTier = state.getPilotFishTier().tier;
+    const pilotScale = 0.88 + (pilotTier - 1) * 0.16;
+    const glowR = 6.5 + pilotTier * 1.4;
+    const remoraGlow = pilotTier >= 5
+      ? (i % 2 === 0 ? 'rgba(196, 181, 253, 0.30)' : 'rgba(253, 230, 138, 0.30)')
+      : (i % 2 === 0 ? 'rgba(125, 211, 252, 0.25)' : 'rgba(253, 230, 138, 0.25)');
+    ctx.fillStyle = remoraGlow;
     ctx.beginPath();
-    ctx.arc(dx, dy, 6.5, 0, Math.PI * 2);
+    ctx.arc(dx, dy, glowR, 0, Math.PI * 2);
     ctx.fill();
+
     ctx.save();
     ctx.translate(dx, dy);
     ctx.rotate(d.angle);
-    ctx.fillStyle = i % 2 === 0 ? '#6ee7b7' : '#fde68a';
-    ctx.beginPath();
-    ctx.moveTo(5, 0); ctx.lineTo(-3.2, -2.8); ctx.lineTo(-1.6, 0); ctx.lineTo(-3.2, 2.8);
-    ctx.closePath();
-    ctx.fill();
+    ctx.scale(pilotScale, pilotScale);
+    const tailWiggle = Math.sin(time * (9.2 - pilotTier * 0.5) + d.phase) * 2.4;
+
+    if (pilotTier === 1) {
+      // Tier 1: Starlight Fry — delicate pearlescent translucent fry
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(224, 242, 254, 0.90)' : 'rgba(254, 243, 199, 0.90)';
+      ctx.beginPath();
+      ctx.ellipse(1.5, 0, 3.8, 1.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.72)';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(-2.0, 0);
+      ctx.quadraticCurveTo(-4.8, tailWiggle * 0.6, -7.2, tailWiggle);
+      ctx.stroke();
+    } else if (pilotTier === 2) {
+      // Tier 2: Banded Pilot Fish — sleek indigo-silver escort fish with iconic vertical bands
+      ctx.fillStyle = '#bae6fd';
+      ctx.beginPath();
+      ctx.moveTo(6.5, 0);
+      ctx.quadraticCurveTo(1.8, -2.6, -4.4, tailWiggle * 0.45);
+      ctx.lineTo(-7.6, -2.5 + tailWiggle);
+      ctx.lineTo(-5.8, tailWiggle * 0.75);
+      ctx.lineTo(-7.6, 2.5 + tailWiggle);
+      ctx.lineTo(-4.4, tailWiggle * 0.45);
+      ctx.quadraticCurveTo(1.8, 2.6, 6.5, 0);
+      ctx.closePath();
+      ctx.fill();
+      // Classic dark-indigo pilot fish bands
+      ctx.strokeStyle = 'rgba(30, 58, 138, 0.72)';
+      ctx.lineWidth = 1.0;
+      for (const bx of [2.2, 0, -2.2]) {
+        ctx.beginPath(); ctx.moveTo(bx, -1.7); ctx.lineTo(bx, 1.7); ctx.stroke();
+      }
+    } else if (pilotTier === 3) {
+      // Tier 3: Luminous Remoras — elongated cyan & gold remoras with glowing dorsal fin & stardust ribbon
+      ctx.strokeStyle = 'rgba(253, 230, 138, 0.42)';
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.moveTo(-6, tailWiggle * 0.7);
+      ctx.quadraticCurveTo(-11, -tailWiggle * 0.8, -15, tailWiggle * 0.5);
+      ctx.stroke();
+      ctx.fillStyle = i % 2 === 0 ? '#7dd3fc' : '#fde68a';
+      ctx.beginPath();
+      ctx.moveTo(7.6, 0);
+      ctx.quadraticCurveTo(2.0, -2.7, -5.2, tailWiggle * 0.5);
+      ctx.lineTo(-8.8, -2.8 + tailWiggle);
+      ctx.lineTo(-6.6, tailWiggle * 0.8);
+      ctx.lineTo(-8.8, 2.8 + tailWiggle);
+      ctx.lineTo(-5.2, tailWiggle * 0.5);
+      ctx.quadraticCurveTo(2.0, 2.7, 7.6, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(4.2, 0, 1.0, 0, Math.PI * 2); ctx.fill();
+    } else if (pilotTier === 4) {
+      // Tier 4: Lantern Ribbon Eels — undulating golden-cyan bioluminescent ribbon swimmers
+      ctx.strokeStyle = i % 2 === 0 ? '#38bdf8' : '#fbbf24';
+      ctx.lineWidth = 2.6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(7.2, 0);
+      ctx.bezierCurveTo(2, -tailWiggle * 0.7, -4, tailWiggle * 1.1, -11.5, -tailWiggle * 0.8);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 251, 235, 0.82)';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(6.5, 0);
+      ctx.bezierCurveTo(2, -tailWiggle * 0.7, -4, tailWiggle * 1.1, -11.0, -tailWiggle * 0.8);
+      ctx.stroke();
+      // Golden lantern head glow
+      ctx.fillStyle = '#fef3c7';
+      ctx.beginPath(); ctx.arc(7.4, 0, 1.8, 0, Math.PI * 2); ctx.fill();
+    } else {
+      // Tier 5: Astral Raylings — miniature winged celestial manta raylings
+      const wingFlap = Math.sin(time * 7.2 + d.phase) * 2.2;
+      ctx.fillStyle = i % 2 === 0 ? '#c4b5fd' : '#fde68a';
+      ctx.beginPath();
+      ctx.moveTo(6.8, 0);
+      ctx.quadraticCurveTo(1.5, -7.8 - wingFlap, -3.2, -3.5);
+      ctx.lineTo(-4.6, 0);
+      ctx.lineTo(-3.2, 3.5);
+      ctx.quadraticCurveTo(1.5, 7.8 + wingFlap, 6.8, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(224, 242, 254, 0.78)';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(-4.4, 0);
+      ctx.quadraticCurveTo(-8.5, tailWiggle * 0.6, -12.5, tailWiggle);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(2.5, 0, 1.1, 0, Math.PI * 2); ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -2701,7 +3959,90 @@ function drawCosmos(dt) {
     ctx.fillText(f.text, halfW + (f.x - cam.x), halfH + (f.y - cam.y));
   }
   ctx.globalAlpha = 1;
-  ctx.restore(); // Exit zoomed world space back to crisp screen space
+  ctx.restore();
+
+  // Crisp On-Canvas Astronomical Scale Bar + Live Speedometer + Harvest Field Span (screen-space)
+  if (gameEntered && !zenMode && !mapOpen) {
+    const isNarrow = width <= 760;
+    const lyPerScreenPx = LY_PER_WORLD_UNIT / effectiveZoom;
+    // Choose a clean architectural ruler span near ~92px
+    const targetLy = lyPerScreenPx * (isNarrow ? 76 : 98);
+    const niceSteps = [0.5, 1, 2, 5, 10, 20, 25, 50, 100, 150, 200, 250, 500, 1000, 2500, 5000];
+    let rulerLy = niceSteps[0];
+    for (const s of niceSteps) {
+      if (s <= targetLy * 1.25) rulerLy = s;
+    }
+    const rulerPx = Math.max(46, Math.min(130, rulerLy / Math.max(1e-6, lyPerScreenPx)));
+    const speedLyPerSec = liveSpeedPx * LY_PER_WORLD_UNIT;
+    const maxSpeedLyPerSec = stats.maxSpeed * LY_PER_WORLD_UNIT;
+    const speedFill = Math.min(1, liveSpeedPx / Math.max(1, stats.maxSpeed));
+    const fieldDiameterLy = pullRadius * 1.28 * LY_PER_WORLD_UNIT;
+    const formatLy = (v) => v >= 1000 ? `${(v / 1000).toFixed(v >= 10000 ? 0 : 1)} kly` : (v >= 10 ? `${Math.round(v)} ly` : `${v.toFixed(1)} ly`);
+
+    // Position: bottom-right just above flightZoomPill on desktop; top-right below Zen button on mobile
+    const boxW = isNarrow ? 132 : 168;
+    const boxH = isNarrow ? 50 : 62;
+    const bx = width - boxW - (isNarrow ? 10 : 16);
+    const by = isNarrow ? 46 : (height - boxH - 54);
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(7, 11, 24, 0.56)';
+    ctx.strokeStyle = state.slingshotTimer > 0 ? 'rgba(253, 230, 138, 0.48)' : 'rgba(148, 163, 184, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, boxW, boxH, 11);
+    ctx.fill();
+    ctx.stroke();
+
+    // Scale Bar Ruler (├───────┤)
+    const rx = bx + 10;
+    const ry = by + (isNarrow ? 14 : 17);
+    ctx.strokeStyle = '#bae6fd';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(rx, ry - 3.5); ctx.lineTo(rx, ry + 3.5);
+    ctx.moveTo(rx, ry); ctx.lineTo(rx + Math.min(rulerPx, boxW - 58), ry);
+    const rEnd = rx + Math.min(rulerPx, boxW - 58);
+    ctx.moveTo(rEnd, ry - 3.5); ctx.lineTo(rEnd, ry + 3.5);
+    ctx.stroke();
+
+    ctx.fillStyle = '#e0f2fe';
+    ctx.font = `700 ${isNarrow ? 9.5 : 10.5}px Inter, monospace`;
+    ctx.textAlign = 'right';
+    ctx.fillText(formatLy(rulerLy), bx + boxW - 9, ry + 3.5);
+
+    // Live Velocity Bar + Readout (ly/s)
+    const vy = by + (isNarrow ? 31 : 36);
+    const barW = boxW - 20;
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.18)';
+    ctx.beginPath();
+    ctx.roundRect(rx, vy, barW, 4, 2);
+    ctx.fill();
+    const vGrad = ctx.createLinearGradient(rx, vy, rx + barW, vy);
+    vGrad.addColorStop(0, '#38bdf8');
+    vGrad.addColorStop(0.65, '#a78bfa');
+    vGrad.addColorStop(1, '#fde68a');
+    ctx.fillStyle = vGrad;
+    ctx.beginPath();
+    ctx.roundRect(rx, vy, Math.max(2, barW * speedFill), 4, 2);
+    ctx.fill();
+
+    ctx.fillStyle = state.slingshotTimer > 0 ? '#fde68a' : '#cbd5e1';
+    ctx.font = `600 ${isNarrow ? 9 : 10}px Inter, monospace`;
+    ctx.textAlign = 'left';
+    ctx.fillText(`${speedLyPerSec.toFixed(1)} ly/s`, rx, vy - 4);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.85)';
+    ctx.fillText(`Max ${Math.round(maxSpeedLyPerSec)}`, bx + boxW - 9, vy - 4);
+
+    if (!isNarrow) {
+      ctx.textAlign = 'left';
+      ctx.fillStyle = 'rgba(186, 230, 253, 0.86)';
+      ctx.font = '600 9.5px Inter, monospace';
+      ctx.fillText(`Pull Field Ø ${formatLy(fieldDiameterLy)}`, rx, by + boxH - 8);
+    }
+    ctx.restore();
+  } // Exit zoomed world space back to crisp screen space
 
   // Soft Peripheral Waypoint Glow in screen space
   drawPeripheralWaypointGlow(halfW, halfH, time);
@@ -2975,6 +4316,7 @@ window.addEventListener('load', () => {
   }, { passive: true });
   canvas.addEventListener('touchmove', (e) => {
     if (e.touches.length === 2 && pinchStartDist > 0) {
+      e.preventDefault();
       const d = Math.hypot(
         e.touches[0].clientX - e.touches[1].clientX,
         e.touches[0].clientY - e.touches[1].clientY
@@ -2984,9 +4326,174 @@ window.addEventListener('load', () => {
       const zr = document.getElementById('zoomReadout');
       if (zr) zr.textContent = `${targetCamZoom.toFixed(2).replace(/0$/, '')}×`;
     }
+  }, { passive: false });
+  canvas.addEventListener('touchend', (e) => {
+    if (e.touches.length < 2) pinchStartDist = 0;
   }, { passive: true });
 
+  // === Turn 19: Mobile Steering Controls (Thumb Joystick, Tilt-to-Steer & Mobile Audio Unlock) ===
+  const mobileCtrlSel = document.getElementById('mobileControlSelect');
+  if (mobileCtrlSel) {
+    mobileCtrlSel.value = mobileControlMode;
+    mobileCtrlSel.addEventListener('change', async (e) => {
+      audio.unlock();
+      const chosen = e.target.value;
+      mobileControlMode = chosen;
+      try { localStorage.setItem(MOBILE_CTRL_STORAGE_KEY, chosen); } catch (_) {}
+      if (chosen === 'tilt') {
+        await enableTiltSteering();
+      }
+      syncMobileControlsVisibility();
+    });
+  }
+  const calTiltBtn = document.getElementById('calibrateTiltBtn');
+  if (calTiltBtn) {
+    calTiltBtn.addEventListener('click', async () => {
+      audio.unlock();
+      if (mobileControlMode === 'tilt') await enableTiltSteering();
+      calibrateTiltNeutral();
+    });
+  }
+  const tiltPill = document.getElementById('tiltStatusPill');
+  if (tiltPill) {
+    tiltPill.addEventListener('click', async () => {
+      audio.unlock();
+      await enableTiltSteering();
+      calibrateTiltNeutral();
+    });
+  }
+  const nextGoalWrap = document.getElementById('nextGoalWrap');
+  if (nextGoalWrap) {
+    nextGoalWrap.addEventListener('click', () => {
+      if (window.innerWidth <= 760) {
+        const upBtn = document.getElementById('openUpgradesBtn');
+        if (upBtn) upBtn.click();
+      }
+    });
+  }
+
+  // Virtual Thumb Joystick pointer + touch handler (works seamlessly on iOS, Android & desktop)
+  const joyEl = document.getElementById('mobileJoystick');
+  const stickEl = document.getElementById('joystickStick');
+  if (joyEl && stickEl) {
+    const maxR = 32;
+    const updateJoyFromPoint = (clientX, clientY) => {
+      const rect = joyEl.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      let dx = clientX - cx;
+      let dy = clientY - cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxR) {
+        dx = (dx / dist) * maxR;
+        dy = (dy / dist) * maxR;
+      }
+      stickEl.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+      const normD = dist / maxR;
+      if (normD < 0.12) {
+        mobileJoy.dx = 0;
+        mobileJoy.dy = 0;
+      } else {
+        mobileJoy.dx = dx / maxR;
+        mobileJoy.dy = dy / maxR;
+      }
+    };
+    const endJoy = () => {
+      mobileJoy.active = false;
+      mobileJoy.pointerId = null;
+      mobileJoy.dx = 0;
+      mobileJoy.dy = 0;
+      joyEl.classList.remove('active');
+      stickEl.style.transform = 'translate(0px, 0px)';
+    };
+    joyEl.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      audio.unlock();
+      mobileJoy.active = true;
+      mobileJoy.pointerId = e.pointerId;
+      joyEl.classList.add('active');
+      try { joyEl.setPointerCapture(e.pointerId); } catch (_) {}
+      updateJoyFromPoint(e.clientX, e.clientY);
+    });
+    joyEl.addEventListener('pointermove', (e) => {
+      if (!mobileJoy.active || (mobileJoy.pointerId !== null && e.pointerId !== mobileJoy.pointerId)) return;
+      e.stopPropagation();
+      e.preventDefault();
+      updateJoyFromPoint(e.clientX, e.clientY);
+    });
+    joyEl.addEventListener('pointerup', (e) => {
+      if (mobileJoy.pointerId !== null && e.pointerId !== mobileJoy.pointerId) return;
+      e.stopPropagation();
+      endJoy();
+    });
+    joyEl.addEventListener('pointercancel', endJoy);
+  }
+  window.addEventListener('resize', syncMobileControlsVisibility);
+  window.addEventListener('touchstart', () => audio.unlock(), { passive: true, once: true });
+
+  let mapPinchStartDist = 0;
+  let mapPinchStartScale = 0.14;
+  let mapJustPinchedUntil = 0;
+
+  mapCanvas.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 2) {
+      mapPinchStartDist = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+      const rect = mapCanvas.getBoundingClientRect();
+      mapPinchStartScale = getEffectiveMapScale(rect.width, rect.height);
+      mapJustPinchedUntil = performance.now() + 450;
+    }
+  }, { passive: true });
+
+  mapCanvas.addEventListener('touchmove', (e) => {
+    if (e.touches.length === 2 && mapPinchStartDist > 0) {
+      e.preventDefault();
+      const d = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+      mapCustomScale = Math.max(0.035, Math.min(0.65, mapPinchStartScale * (d / mapPinchStartDist)));
+      mapJustPinchedUntil = performance.now() + 450;
+      renderStarMap();
+    }
+  }, { passive: false });
+
+  mapCanvas.addEventListener('touchend', (e) => {
+    if (e.touches.length < 2) mapPinchStartDist = 0;
+  }, { passive: true });
+
+  const mapTopCloseBtn = document.getElementById('mapTopCloseBtn');
+  if (mapTopCloseBtn) {
+    mapTopCloseBtn.addEventListener('click', () => {
+      const cb = document.getElementById('closeMapBtn');
+      if (cb) cb.click();
+    });
+  }
+  const mapOverlayEl = document.getElementById('mapOverlay');
+  if (mapOverlayEl) {
+    mapOverlayEl.addEventListener('click', (e) => {
+      if (e.target === mapOverlayEl) {
+        const cb = document.getElementById('closeMapBtn');
+        if (cb) cb.click();
+      }
+    });
+  }
+  const stepMapZoom = (factor) => {
+    const rect = mapCanvas.getBoundingClientRect();
+    const cur = getEffectiveMapScale(rect.width, rect.height);
+    mapCustomScale = Math.max(0.035, Math.min(0.65, cur * factor));
+    renderStarMap();
+  };
+  const mzIn = document.getElementById('mapZoomInBtn');
+  if (mzIn) mzIn.addEventListener('click', () => stepMapZoom(1.25));
+  const mzOut = document.getElementById('mapZoomOutBtn');
+  if (mzOut) mzOut.addEventListener('click', () => stepMapZoom(0.80));
+
   mapCanvas.addEventListener('click', (e) => {
+    if (performance.now() < mapJustPinchedUntil) return;
     const rect = mapCanvas.getBoundingClientRect();
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
@@ -3079,7 +4586,7 @@ window.addEventListener('load', () => {
     renderStarMap();
   });
   const setFlightZoom = (z) => {
-    targetCamZoom = Math.max(0.28, Math.min(1.35, Number(z) || 1.0));
+    targetCamZoom = Math.max(0.06, Math.min(1.45, Number(z) || 1.0));
     const zr = document.getElementById('zoomReadout');
     if (zr) zr.textContent = `${targetCamZoom.toFixed(2).replace(/0$/, '')}×`;
   };
@@ -3126,6 +4633,20 @@ window.addEventListener('load', () => {
     if (lastToastEntry) openTelescopeObservation(lastToastEntry, false);
   });
   document.getElementById('toastSpeakBtn').addEventListener('click', () => { if (lastToastEntry) audio.playNarration(CODEX_AUDIO[lastToastEntry.audioKey || lastToastEntry.id], true, true); });
+
+  const wireSlider = (id, channel, initVal) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.value = Math.round(initVal * 100);
+    el.addEventListener('input', () => {
+      audio.unlock();
+      audio.setMixerLevel(channel, Number(el.value) / 100);
+    });
+  };
+  wireSlider('brownNoiseSlider', 'brown', audio.brownLevel);
+  wireSlider('musicVolSlider', 'music', audio.musicLevel);
+  wireSlider('vinylSlider', 'vinyl', audio.vinylLevel);
+  wireSlider('chimeVolSlider', 'chimes', audio.chimeLevel);
 
   document.getElementById('lofiBtn').addEventListener('click', () => {
     audio.unlock();
