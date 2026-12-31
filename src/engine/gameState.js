@@ -40,15 +40,9 @@ export class GameState {
     this.upgradeLevels = {};
     this.discoveredIds = [];
     this.narratedCodexIds = [];
-    this.pendingNarrationIds = [];
-    this.lastAutoNarrationAt = 0;
     this.reachedMilestones = [];
 
     this.collectedStarIds = new Set();
-    this.clearedSectorIds = new Set();
-    this.chainCount = 0;
-    this.chainTimer = 0;
-    this.slingshotTimer = 0;
     this.regionCounts = {};
     this.physicalStarsCount = 0;
     this.gasCloudsCount = 0;
@@ -187,36 +181,10 @@ export class GameState {
     return true;
   }
 
-  shouldAutoNarrate(entryId, minGapMs = 65000) {
-    if (!entryId || this.narratedCodexIds.includes(entryId)) return false;
-    const now = Date.now();
-    // Enforce a calm 65-second breathing window so the opening never talks nonstop;
-    // queue overflow discoveries so mid-game flight receives steady, non-repeating facts!
-    if (this.lastAutoNarrationAt > 0 && (now - this.lastAutoNarrationAt) < minGapMs) {
-      if (!this.pendingNarrationIds.includes(entryId)) {
-        this.pendingNarrationIds.push(entryId);
-      }
-      return false;
-    }
+  shouldAutoNarrate(entryId) {
+    if (this.narratedCodexIds.includes(entryId)) return false;
     this.narratedCodexIds.push(entryId);
-    this.pendingNarrationIds = this.pendingNarrationIds.filter((id) => id !== entryId);
-    this.lastAutoNarrationAt = now;
     return true;
-  }
-
-  popReadyQueuedNarration(minGapMs = 65000) {
-    if (!this.pendingNarrationIds.length) return null;
-    const now = Date.now();
-    if (this.lastAutoNarrationAt > 0 && (now - this.lastAutoNarrationAt) < minGapMs) return null;
-    while (this.pendingNarrationIds.length) {
-      const nextId = this.pendingNarrationIds.shift();
-      if (!this.narratedCodexIds.includes(nextId)) {
-        this.narratedCodexIds.push(nextId);
-        this.lastAutoNarrationAt = now;
-        return nextId;
-      }
-    }
-    return null;
   }
 
   getUniverseTarget() {
@@ -286,57 +254,7 @@ export class GameState {
       const drag = Math.min(1.0, 0.45 + warpLvl * 0.045);
       mult = mult.mul(drag);
     }
-    const sectorBonus = 1 + this.clearedSectorIds.size * 0.05;
-    mult = mult.mul(sectorBonus);
     return mult;
-  }
-
-  getChainMultiplier() {
-    if (this.chainCount <= 1 || this.chainTimer <= 0) return 1.0;
-    return Math.min(2.2, 1 + (this.chainCount - 1) * 0.04);
-  }
-
-  registerHarvestChain() {
-    this.chainCount = Math.min(50, (this.chainTimer > 0 ? this.chainCount : 0) + 1);
-    this.chainTimer = 4.5;
-    return this.chainCount;
-  }
-
-  triggerSlingshotBoost() {
-    this.slingshotTimer = 6.0;
-  }
-
-  recordSectorCleared(sectorId) {
-    if (!sectorId || this.clearedSectorIds.has(sectorId)) return false;
-    this.clearedSectorIds.add(sectorId);
-    this.save();
-    return true;
-  }
-
-  getNextUnlockGoal() {
-    const currentAct = this.getCurrentAct().id;
-    const actCap = currentAct + (this.fullUniverseUnlocked ? 1 : 0);
-    let best = null;
-    const consider = (kind, name, costBn) => {
-      if (!best || costBn.lt(best.cost)) best = { kind, name, cost: costBn };
-    };
-    for (const h of SHIP_HULLS) {
-      if (this.unlockedShips.includes(h.id)) continue;
-      if ((h.act || 1) > actCap) continue;
-      consider('Hull', h.name, BigNum.from(h.cost));
-    }
-    for (const u of UPGRADES) {
-      if (u.act > actCap) continue;
-      if (u.act > 1 && !this.fullUniverseUnlocked) continue;
-      const lvl = this.getUpgradeLevel(u.id);
-      if (lvl >= u.maxLevel) continue;
-      consider('Upgrade', `${u.name} Lv ${lvl + 1}`, this.getUpgradeCost(u));
-    }
-    if (!best) return null;
-    const curLog = Math.max(0, this.stars.log10());
-    const tgtLog = Math.max(0.01, best.cost.log10());
-    const pct = this.stars.gte(best.cost) ? 100 : Math.min(99, Math.max(2, (this.stars.m / Math.max(1e-9, best.cost.m)) * Math.pow(10, this.stars.e - best.cost.e) * 100));
-    return { ...best, pct: isFinite(pct) ? Math.min(100, Math.max(0, pct)) : Math.min(99, (curLog / tgtLog) * 100) };
   }
 
   // Active ship harvest per star/object — the core driver of Universe #1 progression
@@ -369,8 +287,6 @@ export class GameState {
     base = base.mul(ship.harvestMult);
     base = base.mul(this.getCodexSetBonus('local'));
     base = base.mul(this.resonance);
-    base = base.mul(this.getChainMultiplier());
-    if (this.slingshotTimer > 0) base = base.mul(2.0);
     if (this.surgeTimer > 0) base = base.mul(2.5);
     if (this.overchargeActive && this.overchargeBank > 0) base = base.mul(1.75);
     return base;
@@ -655,11 +571,6 @@ export class GameState {
       this.resonance = Math.max(1.0, this.resonance - dt * 0.1);
     }
     if (this.surgeTimer > 0) this.surgeTimer = Math.max(0, this.surgeTimer - dt);
-    if (this.slingshotTimer > 0) this.slingshotTimer = Math.max(0, this.slingshotTimer - dt);
-    if (this.chainTimer > 0) {
-      this.chainTimer = Math.max(0, this.chainTimer - dt);
-      if (this.chainTimer <= 0) this.chainCount = 0;
-    }
     if (this.overchargeActive) {
       this.overchargeBank = Math.max(0, this.overchargeBank - dt);
       if (this.overchargeBank <= 0) this.overchargeActive = false;
@@ -688,7 +599,6 @@ export class GameState {
       narratedCodexIds: this.narratedCodexIds,
       reachedMilestones: this.reachedMilestones,
       collectedStarIds: Array.from(this.collectedStarIds),
-      clearedSectorIds: Array.from(this.clearedSectorIds),
       regionCounts: this.regionCounts,
       physicalStarsCount: this.physicalStarsCount,
       gasCloudsCount: this.gasCloudsCount,
@@ -726,7 +636,6 @@ export class GameState {
     this.narratedCodexIds = Array.isArray(data.narratedCodexIds) ? data.narratedCodexIds : [...this.discoveredIds];
     this.reachedMilestones = Array.isArray(data.reachedMilestones) ? data.reachedMilestones : [];
     this.collectedStarIds = new Set(Array.isArray(data.collectedStarIds) ? data.collectedStarIds : []);
-    this.clearedSectorIds = new Set(Array.isArray(data.clearedSectorIds) ? data.clearedSectorIds : []);
     this.regionCounts = data.regionCounts || {};
     this.physicalStarsCount = data.physicalStarsCount || this.collectedStarIds.size;
     this.gasCloudsCount = data.gasCloudsCount || 0;
