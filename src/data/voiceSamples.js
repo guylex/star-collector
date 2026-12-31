@@ -90,31 +90,7 @@ export const CODEX_AUDIO = {
   "laniakea": "assets/voices/codex/codex_13_laniakea.mp3",
   "sloan_wall": "assets/voices/codex/codex_14_sloan_wall.mp3",
   "cosmic_web": "assets/voices/codex/codex_15_cosmic_web.mp3",
-  "observable_universe": "assets/voices/codex/codex_16_observable_universe.mp3",
-  "sirius": "assets/voices/codex/codex_17_sirius.mp3",
-  "pleiades": "assets/voices/codex/codex_18_pleiades.mp3",
-  "helix_nebula": "assets/voices/codex/codex_19_helix_nebula.mp3",
-  "horsehead_nebula": "assets/voices/codex/codex_20_horsehead_nebula.mp3",
-  "lagoon_nebula": "assets/voices/codex/codex_21_lagoon_nebula.mp3",
-  "cygnus_x1": "assets/voices/codex/codex_22_cygnus_x1.mp3",
-  "eta_carinae": "assets/voices/codex/codex_23_eta_carinae.mp3",
-  "omega_centauri": "assets/voices/codex/codex_24_omega_centauri.mp3",
-  "lmc": "assets/voices/codex/codex_25_lmc.mp3",
-  "triangulum": "assets/voices/codex/codex_26_triangulum.mp3",
-  "whirlpool": "assets/voices/codex/codex_27_whirlpool.mp3",
-  "sombrero_galaxy": "assets/voices/codex/codex_28_sombrero_galaxy.mp3",
-  "virgo_supercluster": "assets/voices/codex/codex_29_virgo_supercluster.mp3",
-  "great_attractor": "assets/voices/codex/codex_30_great_attractor.mp3",
-  "bootes_void": "assets/voices/codex/codex_31_bootes_void.mp3",
-  "shapley": "assets/voices/codex/codex_32_shapley.mp3",
-  "hercules_wall": "assets/voices/codex/codex_33_hercules_wall.mp3",
-  "ton_618": "assets/voices/codex/codex_34_ton_618.mp3",
-  "bullet_cluster": "assets/voices/codex/codex_35_bullet_cluster.mp3",
-  "reionization": "assets/voices/codex/codex_36_reionization.mp3",
-  "gn_z11": "assets/voices/codex/codex_37_gn_z11.mp3",
-  "jades_z14": "assets/voices/codex/codex_38_jades_z14.mp3",
-  "cmb": "assets/voices/codex/codex_39_cmb.mp3",
-  "dark_energy_horizon": "assets/voices/codex/codex_40_dark_energy_horizon.mp3"
+  "observable_universe": "assets/voices/codex/codex_16_observable_universe.mp3"
 };
 
 export const MUSIC_TRACKS = [
