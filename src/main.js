@@ -132,7 +132,7 @@ function tryRestoreLiveSession() {
 let canvas, ctx, mapCanvas, mapCtx;
 let width = 1000, height = 650;
 
-const BACKDROP_KEYS = ['backdrop', 'helix', 'pillars', 'horsehead', 'crab', 'sombrero', 'andromeda', 'cosmic_web'];
+const BACKDROP_KEYS = Object.keys(TELESCOPE_IMAGES);
 const backdropImgs = {};
 const backdropReady = {};
 BACKDROP_KEYS.forEach((k) => {
@@ -151,17 +151,24 @@ let droneFleet = [];
 let mapPinCollectorMode = false;
 let lastMapLiveRedraw = 0;
 
+const REGION_BACKDROP_POOLS = {
+  orion_spur:         ['backdrop', 'orion_nebula_nasa', 'carina_cliffs', 'horsehead', 'southern_ring', 'ring_nebula_m57'],
+  perseus_arm:        ['pillars', 'carina_cliffs', 'veil_nebula', 'butterfly_nebula', 'crab'],
+  sagittarius_arm:    ['lagoon_nebula', 'tarantula_nebula', 'horsehead', 'helix', 'pillars'],
+  scutum_centaurus:   ['crab', 'veil_nebula', 'butterfly_nebula', 'centaurus_a', 'sombrero'],
+  galactic_core:      ['centaurus_a', 'sombrero', 'crab', 'tarantula_nebula', 'carina_cliffs'],
+  norma_outer:        ['helix', 'southern_ring', 'ring_nebula_m57', 'veil_nebula', 'backdrop'],
+  andromeda_bridge:   ['andromeda', 'whirlpool_m51', 'sombrero', 'cartwheel_galaxy', 'antennae_galaxies'],
+  intergalactic_void: ['stephans_quintet', 'antennae_galaxies', 'cartwheel_galaxy', 'whirlpool_m51', 'andromeda'],
+  cosmic_web:         ['deep_field_jwst', 'hubble_deep_field', 'cosmic_web', 'stephans_quintet', 'cartwheel_galaxy']
+};
+
 function pickBackdropKeyForPos(wx, wy) {
   const reg = getRegionAt(wx, wy);
   const { sx, sy } = getSectorCoords(wx, wy);
-  const h = Math.abs((sx * 7 + sy * 13 + sx * sy * 3) % 8);
-  if (reg.id === 'cosmic_web') return (h % 2 === 0) ? 'cosmic_web' : 'andromeda';
-  if (reg.id === 'andromeda_bridge' || reg.id === 'intergalactic_void') return (h % 2 === 0) ? 'andromeda' : 'sombrero';
-  if (reg.id === 'scutum_centaurus' || reg.id === 'galactic_core') return (h % 2 === 0) ? 'crab' : 'sombrero';
-  if (reg.id === 'perseus_arm') return (h % 2 === 0) ? 'pillars' : 'horsehead';
-  if (reg.id === 'sagittarius_arm') return (h % 2 === 0) ? 'horsehead' : 'helix';
-  if (reg.id === 'norma_outer') return (h % 2 === 0) ? 'helix' : 'backdrop';
-  return BACKDROP_KEYS[h] || 'backdrop';
+  const pool = REGION_BACKDROP_POOLS[reg.id] || BACKDROP_KEYS;
+  const h = Math.abs(sx * 7 + sy * 13 + sx * sy * 3);
+  return pool[h % pool.length] || 'backdrop';
 }
 
 const ship = { x: 0, y: 0, vx: 0, vy: 0, angle: -Math.PI / 2 };
@@ -252,6 +259,7 @@ function toggleSettings(force = null) {
   document.getElementById('settingsPopover').classList.toggle('open', settingsOpen);
   document.getElementById('settingsBtn').classList.toggle('active-tab-pill', settingsOpen);
   if (settingsOpen) closeDrawer();
+  if (typeof syncMobileControlsVisibility === 'function') syncMobileControlsVisibility();
 }
 
 function openDrawer(tab) {
@@ -259,6 +267,7 @@ function openDrawer(tab) {
   drawerOpen = true;
   toggleSettings(false);
   document.getElementById('sideDrawer').classList.add('open');
+  if (typeof syncMobileControlsVisibility === 'function') syncMobileControlsVisibility();
   syncTabButtons();
   renderSidePanel();
 }
@@ -266,12 +275,14 @@ function openDrawer(tab) {
 function closeDrawer() {
   drawerOpen = false;
   document.getElementById('sideDrawer').classList.remove('open');
+  if (typeof syncMobileControlsVisibility === 'function') syncMobileControlsVisibility();
   syncTabButtons();
 }
 
 function toggleMap(forceState = null) {
   mapOpen = forceState !== null ? forceState : !mapOpen;
   document.getElementById('mapOverlay').classList.toggle('open', mapOpen);
+  if (typeof syncMobileControlsVisibility === 'function') syncMobileControlsVisibility();
   if (mapOpen) {
     closeDrawer();
     toggleSettings(false);
@@ -293,6 +304,11 @@ function checkCurrentSectorCleared(wx, wy) {
   const st = getSectorStats(sx, sy, state.collectedStarIds);
   if (st.cleared && !clearedSectors.has(st.id)) {
     clearedSectors.add(st.id);
+    const newlyAwarded = state.recordSectorCleared(st.id);
+    if (newlyAwarded) {
+      shockwaves.push({ x: ship.x, y: ship.y, r: 20, maxR: 280, life: 1.25, color: '#34d399' });
+      floaters.push({ x: ship.x, y: ship.y - 34, text: `✓ Sector ${st.code} Cleared! +5% Permanent Yield`, color: '#6ee7b7', life: 2.5 });
+    }
     const el = document.getElementById('regionTransition');
     document.getElementById('rtEyebrow').textContent = 'SECTOR 100% CLEARED';
     document.getElementById('rtName').textContent = `✓ Sector ${st.code}`;
@@ -1393,7 +1409,110 @@ function openObservableUniverseFinale() {
 }
 
 
+
+// === Turn 19: Mobile Steering State (Compact Thumb Joystick & Tilt-to-Steer Gyroscope) ===
+const MOBILE_CTRL_STORAGE_KEY = 'star_collector_mobile_ctrl_v1';
+const isTouchPrimaryDevice = () => (
+  (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+  (typeof window !== 'undefined' && window.innerWidth <= 760)
+);
+let mobileControlMode = (() => {
+  try {
+    const saved = localStorage.getItem(MOBILE_CTRL_STORAGE_KEY);
+    if (saved && ['joystick', 'tilt', 'drag'].includes(saved)) return saved;
+  } catch (_) {}
+  return isTouchPrimaryDevice() ? 'joystick' : 'drag';
+})();
+const mobileJoy = { active: false, pointerId: null, originX: 0, originY: 0, dx: 0, dy: 0 };
+const tiltState = { enabled: false, calibrated: false, neutralBeta: 42, neutralGamma: 0, dx: 0, dy: 0, listenerBound: false };
+
+function syncMobileControlsVisibility() {
+  const joyEl = document.getElementById('mobileJoystick');
+  const tiltEl = document.getElementById('tiltStatusPill');
+  const showControls = gameEntered && !zenMode && !mapOpen && !drawerOpen && !settingsOpen && !earthIntro.active;
+  if (joyEl) {
+    const showJoy = showControls && mobileControlMode === 'joystick';
+    joyEl.classList.toggle('visible', showJoy);
+    if (!showJoy && mobileJoy.active) {
+      mobileJoy.active = false;
+      mobileJoy.dx = 0;
+      mobileJoy.dy = 0;
+      const stick = document.getElementById('joystickStick');
+      if (stick) stick.style.transform = 'translate(0px, 0px)';
+      joyEl.classList.remove('active');
+    }
+  }
+  if (tiltEl) {
+    const showTilt = showControls && mobileControlMode === 'tilt';
+    tiltEl.classList.toggle('visible', showTilt);
+  }
+}
+
+function handleDeviceOrientation(e) {
+  if (mobileControlMode !== 'tilt') return;
+  if (typeof e.beta !== 'number' || typeof e.gamma !== 'number') return;
+  if (!tiltState.calibrated) {
+    tiltState.neutralBeta = e.beta;
+    tiltState.neutralGamma = e.gamma;
+    tiltState.calibrated = true;
+  }
+  let dGamma = e.gamma - tiltState.neutralGamma;
+  let dBeta = e.beta - tiltState.neutralBeta;
+  const orient = (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number')
+    ? window.screen.orientation.angle
+    : (typeof window.orientation === 'number' ? window.orientation : 0);
+  let rawX = dGamma;
+  let rawY = dBeta;
+  if (orient === 90) { rawX = dBeta; rawY = -dGamma; }
+  else if (orient === -90 || orient === 270) { rawX = -dBeta; rawY = dGamma; }
+  else if (orient === 180) { rawX = -dGamma; rawY = -dBeta; }
+
+  const dead = 4.5;
+  const maxTilt = 24;
+  const norm = (v) => {
+    if (Math.abs(v) < dead) return 0;
+    const s = (Math.abs(v) - dead) / (maxTilt - dead);
+    return Math.sign(v) * Math.min(1, s);
+  };
+  const tx = norm(rawX);
+  const ty = norm(rawY);
+  tiltState.dx += (tx - tiltState.dx) * 0.24;
+  tiltState.dy += (ty - tiltState.dy) * 0.24;
+}
+
+async function enableTiltSteering() {
+  try {
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      const res = await DeviceOrientationEvent.requestPermission();
+      if (res !== 'granted') return false;
+    }
+  } catch (_) {
+    return false;
+  }
+  if (!tiltState.listenerBound) {
+    window.addEventListener('deviceorientation', handleDeviceOrientation, true);
+    tiltState.listenerBound = true;
+  }
+  tiltState.enabled = true;
+  tiltState.calibrated = false;
+  tiltState.dx = 0;
+  tiltState.dy = 0;
+  return true;
+}
+
+function calibrateTiltNeutral() {
+  tiltState.calibrated = false;
+  tiltState.dx = 0;
+  tiltState.dy = 0;
+  const pill = document.getElementById('tiltStatusPill');
+  if (pill) {
+    pill.textContent = '✓ Centered';
+    setTimeout(() => { pill.textContent = '◎ Level Tilt'; }, 1200);
+  }
+}
+
 function updateHUD() {
+  syncMobileControlsVisibility();
   const act = state.getCurrentAct();
   const info = state.getPlayStateInfo();
   const phys = state.getPhysicsTelemetry();
@@ -1429,6 +1548,37 @@ function updateHUD() {
     msEl.textContent = `Next Scale Milestone: ${phys.nextMilestone.name} (${phys.equivEarths.format()} Earths)`;
   } else {
     msEl.textContent = `Scale: Full Observable Universe Matter Captured!`;
+  }
+
+  const nextGoal = state.getNextUnlockGoal();
+  const ngText = document.getElementById('nextGoalText');
+  const ngFill = document.getElementById('nextGoalFill');
+  if (ngText && ngFill) {
+    if (nextGoal) {
+      const readyTag = nextGoal.pct >= 100 ? 'READY!' : `${Math.round(nextGoal.pct)}%`;
+      ngText.textContent = `Next ${nextGoal.kind}: ${nextGoal.name} (${nextGoal.cost.format()} M☉ • ${readyTag})`;
+      ngFill.style.width = `${Math.min(100, nextGoal.pct).toFixed(1)}%`;
+    } else {
+      ngText.textContent = `Cleared Sectors: ${state.clearedSectorIds.size} (+${state.clearedSectorIds.size * 5}% Permanent Yield)`;
+      ngFill.style.width = '100%';
+    }
+  }
+
+  const chainEl = document.getElementById('chainPill');
+  if (chainEl) {
+    if (state.slingshotTimer > 0) {
+      chainEl.style.display = 'inline-flex';
+      chainEl.textContent = `⚡ Slingshot ×2.0 (${state.slingshotTimer.toFixed(1)}s)`;
+    } else if (state.chainCount >= 2 && state.chainTimer > 0) {
+      chainEl.style.display = 'inline-flex';
+      const pctBonus = Math.round((state.getChainMultiplier() - 1) * 100);
+      chainEl.textContent = `✦ ${state.chainCount}× Chain (+${pctBonus}%)`;
+    } else if (state.clearedSectorIds.size > 0) {
+      chainEl.style.display = 'inline-flex';
+      chainEl.textContent = `✓ ${state.clearedSectorIds.size} Sector${state.clearedSectorIds.size === 1 ? '' : 's'} (+${state.clearedSectorIds.size * 5}%)`;
+    } else {
+      chainEl.style.display = 'none';
+    }
   }
 
   const pill = document.getElementById('playStatePill');
@@ -2166,7 +2316,7 @@ function updateNavigationAndWorld(dt) {
 
   const stats = state.getShipStats();
   const inVoid = isVoidAt(ship.x, ship.y);
-  const voidBoost = inVoid ? 1.25 : 1.0;
+  const voidBoost = (inVoid ? 1.25 : 1.0) * (state.slingshotTimer > 0 ? 1.55 : 1.0);
   const accel = stats.accel * voidBoost;
   const maxSpd = stats.maxSpeed * voidBoost;
 
@@ -2182,7 +2332,15 @@ function updateNavigationAndWorld(dt) {
     ship.vx += ax * accel * dt;
     ship.vy += ay * accel * dt;
     state.registerActiveInput(0.025 * dt * 10);
-  } else if (pointer.down && !mapOpen) {
+  } else if (mobileJoy.active && (Math.abs(mobileJoy.dx) > 0.01 || Math.abs(mobileJoy.dy) > 0.01)) {
+    ship.vx += mobileJoy.dx * accel * dt;
+    ship.vy += mobileJoy.dy * accel * dt;
+    state.registerActiveInput(0.025 * dt * 10);
+  } else if (mobileControlMode === 'tilt' && !mapOpen && !drawerOpen && !settingsOpen && (Math.abs(tiltState.dx) > 0.02 || Math.abs(tiltState.dy) > 0.02)) {
+    ship.vx += tiltState.dx * accel * dt;
+    ship.vy += tiltState.dy * accel * dt;
+    state.registerActiveInput(0.022 * dt * 10);
+  } else if (pointer.down && !mapOpen && (mobileControlMode === 'drag' || !isTouchPrimaryDevice())) {
     const targetWx = cam.x + (pointer.screenX - width / 2);
     const targetWy = cam.y + (pointer.screenY - height / 2);
     const dx = targetWx - ship.x;
@@ -2236,6 +2394,23 @@ function updateNavigationAndWorld(dt) {
     }
   }
   if (upgradeGlowPulse > 0) upgradeGlowPulse = Math.max(0, upgradeGlowPulse - dt * 1.4);
+  if (gameEntered && audio.voiceEnabled && !audio.isSpeaking && !earthIntro.active && !mapOpen) {
+    const queuedId = state.popReadyQueuedNarration(65000);
+    if (queuedId) {
+      const qEntry = CODEX_ENTRIES.find((e) => e.id === queuedId);
+      if (qEntry) {
+        lastToastEntry = qEntry;
+        const toast = document.getElementById('discoveryToast');
+        document.getElementById('toastEyebrow').textContent = `Cosmic Archive • ${qEntry.category} (${qEntry.distance})`;
+        document.getElementById('toastTitle').textContent = qEntry.name;
+        document.getElementById('toastFact').textContent = qEntry.fact;
+        toast.classList.add('show');
+        audio.playNarration(CODEX_AUDIO[qEntry.audioKey || qEntry.id], false, false);
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.classList.remove('show'), 5500);
+      }
+    }
+  }
 
   const damp = Math.pow(0.18, dt);
   ship.vx *= damp;
@@ -2284,9 +2459,18 @@ function updateNavigationAndWorld(dt) {
   const reg = getRegionAt(ship.x, ship.y);
 
   for (const s of nearby.stars) {
-    const dist = Math.hypot(ship.x - s.x, ship.y - s.y);
+    const dx = ship.x - s.x;
+    const dy = ship.y - s.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    // Tactile Magnetic Star Pull: stars visibly curve & accelerate into your hull when inside pull aura!
+    if (dist < pullRadius * 1.15 && dist > 10) {
+      const pullStrength = (1 - dist / (pullRadius * 1.15)) * 340;
+      s.x += (dx / dist) * pullStrength * dt;
+      s.y += (dy / dist) * pullStrength * dt;
+    }
     if (dist < pullRadius * 0.62) {
       if (state.markObjectCollected(s.id, reg.id, 'star')) {
+        const chain = state.registerHarvestChain();
         checkCurrentSectorCleared(s.x, s.y);
         if (mapOpen) renderStarMap();
         const gain = state.getActivePowerPerStar().mul(s.massMult || 1);
@@ -2294,8 +2478,9 @@ function updateNavigationAndWorld(dt) {
         found.forEach(showDiscoveryToast);
         state.registerActiveInput(0.08);
         spawnStardustBurst(s.x, s.y, s.core, 7);
-        floaters.push({ x: s.x, y: s.y - 10, text: `+${gain.format()} M☉`, color: s.core, life: 1.05 });
-        audio.playHarvest(harvestNoteCounter++);
+        const chainTag = chain >= 3 ? ` (${chain}×)` : '';
+        floaters.push({ x: s.x, y: s.y - 10, text: `+${gain.format()} M☉${chainTag}`, color: chain >= 5 ? '#fde68a' : s.core, life: 1.05 });
+        audio.playHarvest(harvestNoteCounter++, chain);
       }
     }
   }
@@ -2324,6 +2509,13 @@ function updateNavigationAndWorld(dt) {
       const gPull = (bh.supermassive ? 85 : 48) * (1 - dist / (bh.r * 9));
       ship.vx += (dx / dist) * gPull * dt;
       ship.vy += (dy / dist) * gPull * dt;
+      // Gravity Slingshot Boost when skimming close to the accretion disk at speed!
+      if (dist < bh.r * 4.5 && dist > bh.r * 1.4 && speed > maxSpd * 0.45 && state.slingshotTimer <= 0.5) {
+        state.triggerSlingshotBoost();
+        audio.playSlingshot();
+        shockwaves.push({ x: ship.x, y: ship.y, r: 12, maxR: 190, life: 1.1, color: '#38bdf8' });
+        floaters.push({ x: ship.x, y: ship.y - 28, text: '⚡ Gravity Slingshot! ×2.0 Yield +55% Speed', color: '#7dd3fc', life: 2.2 });
+      }
     }
     if (dist < bh.r + pullRadius * 0.42) {
       if (state.markObjectCollected(bh.id, reg.id, 'blackhole')) {
@@ -2975,6 +3167,7 @@ window.addEventListener('load', () => {
   }, { passive: true });
   canvas.addEventListener('touchmove', (e) => {
     if (e.touches.length === 2 && pinchStartDist > 0) {
+      e.preventDefault();
       const d = Math.hypot(
         e.touches[0].clientX - e.touches[1].clientX,
         e.touches[0].clientY - e.touches[1].clientY
@@ -2984,9 +3177,174 @@ window.addEventListener('load', () => {
       const zr = document.getElementById('zoomReadout');
       if (zr) zr.textContent = `${targetCamZoom.toFixed(2).replace(/0$/, '')}×`;
     }
+  }, { passive: false });
+  canvas.addEventListener('touchend', (e) => {
+    if (e.touches.length < 2) pinchStartDist = 0;
   }, { passive: true });
 
+  // === Turn 19: Mobile Steering Controls (Thumb Joystick, Tilt-to-Steer & Mobile Audio Unlock) ===
+  const mobileCtrlSel = document.getElementById('mobileControlSelect');
+  if (mobileCtrlSel) {
+    mobileCtrlSel.value = mobileControlMode;
+    mobileCtrlSel.addEventListener('change', async (e) => {
+      audio.unlock();
+      const chosen = e.target.value;
+      mobileControlMode = chosen;
+      try { localStorage.setItem(MOBILE_CTRL_STORAGE_KEY, chosen); } catch (_) {}
+      if (chosen === 'tilt') {
+        await enableTiltSteering();
+      }
+      syncMobileControlsVisibility();
+    });
+  }
+  const calTiltBtn = document.getElementById('calibrateTiltBtn');
+  if (calTiltBtn) {
+    calTiltBtn.addEventListener('click', async () => {
+      audio.unlock();
+      if (mobileControlMode === 'tilt') await enableTiltSteering();
+      calibrateTiltNeutral();
+    });
+  }
+  const tiltPill = document.getElementById('tiltStatusPill');
+  if (tiltPill) {
+    tiltPill.addEventListener('click', async () => {
+      audio.unlock();
+      await enableTiltSteering();
+      calibrateTiltNeutral();
+    });
+  }
+  const nextGoalWrap = document.getElementById('nextGoalWrap');
+  if (nextGoalWrap) {
+    nextGoalWrap.addEventListener('click', () => {
+      if (window.innerWidth <= 760) {
+        const upBtn = document.getElementById('openUpgradesBtn');
+        if (upBtn) upBtn.click();
+      }
+    });
+  }
+
+  // Virtual Thumb Joystick pointer + touch handler (works seamlessly on iOS, Android & desktop)
+  const joyEl = document.getElementById('mobileJoystick');
+  const stickEl = document.getElementById('joystickStick');
+  if (joyEl && stickEl) {
+    const maxR = 32;
+    const updateJoyFromPoint = (clientX, clientY) => {
+      const rect = joyEl.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      let dx = clientX - cx;
+      let dy = clientY - cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxR) {
+        dx = (dx / dist) * maxR;
+        dy = (dy / dist) * maxR;
+      }
+      stickEl.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+      const normD = dist / maxR;
+      if (normD < 0.12) {
+        mobileJoy.dx = 0;
+        mobileJoy.dy = 0;
+      } else {
+        mobileJoy.dx = dx / maxR;
+        mobileJoy.dy = dy / maxR;
+      }
+    };
+    const endJoy = () => {
+      mobileJoy.active = false;
+      mobileJoy.pointerId = null;
+      mobileJoy.dx = 0;
+      mobileJoy.dy = 0;
+      joyEl.classList.remove('active');
+      stickEl.style.transform = 'translate(0px, 0px)';
+    };
+    joyEl.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      audio.unlock();
+      mobileJoy.active = true;
+      mobileJoy.pointerId = e.pointerId;
+      joyEl.classList.add('active');
+      try { joyEl.setPointerCapture(e.pointerId); } catch (_) {}
+      updateJoyFromPoint(e.clientX, e.clientY);
+    });
+    joyEl.addEventListener('pointermove', (e) => {
+      if (!mobileJoy.active || (mobileJoy.pointerId !== null && e.pointerId !== mobileJoy.pointerId)) return;
+      e.stopPropagation();
+      e.preventDefault();
+      updateJoyFromPoint(e.clientX, e.clientY);
+    });
+    joyEl.addEventListener('pointerup', (e) => {
+      if (mobileJoy.pointerId !== null && e.pointerId !== mobileJoy.pointerId) return;
+      e.stopPropagation();
+      endJoy();
+    });
+    joyEl.addEventListener('pointercancel', endJoy);
+  }
+  window.addEventListener('resize', syncMobileControlsVisibility);
+  window.addEventListener('touchstart', () => audio.unlock(), { passive: true, once: true });
+
+  let mapPinchStartDist = 0;
+  let mapPinchStartScale = 0.14;
+  let mapJustPinchedUntil = 0;
+
+  mapCanvas.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 2) {
+      mapPinchStartDist = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+      const rect = mapCanvas.getBoundingClientRect();
+      mapPinchStartScale = getEffectiveMapScale(rect.width, rect.height);
+      mapJustPinchedUntil = performance.now() + 450;
+    }
+  }, { passive: true });
+
+  mapCanvas.addEventListener('touchmove', (e) => {
+    if (e.touches.length === 2 && mapPinchStartDist > 0) {
+      e.preventDefault();
+      const d = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+      mapCustomScale = Math.max(0.035, Math.min(0.65, mapPinchStartScale * (d / mapPinchStartDist)));
+      mapJustPinchedUntil = performance.now() + 450;
+      renderStarMap();
+    }
+  }, { passive: false });
+
+  mapCanvas.addEventListener('touchend', (e) => {
+    if (e.touches.length < 2) mapPinchStartDist = 0;
+  }, { passive: true });
+
+  const mapTopCloseBtn = document.getElementById('mapTopCloseBtn');
+  if (mapTopCloseBtn) {
+    mapTopCloseBtn.addEventListener('click', () => {
+      const cb = document.getElementById('closeMapBtn');
+      if (cb) cb.click();
+    });
+  }
+  const mapOverlayEl = document.getElementById('mapOverlay');
+  if (mapOverlayEl) {
+    mapOverlayEl.addEventListener('click', (e) => {
+      if (e.target === mapOverlayEl) {
+        const cb = document.getElementById('closeMapBtn');
+        if (cb) cb.click();
+      }
+    });
+  }
+  const stepMapZoom = (factor) => {
+    const rect = mapCanvas.getBoundingClientRect();
+    const cur = getEffectiveMapScale(rect.width, rect.height);
+    mapCustomScale = Math.max(0.035, Math.min(0.65, cur * factor));
+    renderStarMap();
+  };
+  const mzIn = document.getElementById('mapZoomInBtn');
+  if (mzIn) mzIn.addEventListener('click', () => stepMapZoom(1.25));
+  const mzOut = document.getElementById('mapZoomOutBtn');
+  if (mzOut) mzOut.addEventListener('click', () => stepMapZoom(0.80));
+
   mapCanvas.addEventListener('click', (e) => {
+    if (performance.now() < mapJustPinchedUntil) return;
     const rect = mapCanvas.getBoundingClientRect();
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
@@ -3126,6 +3484,20 @@ window.addEventListener('load', () => {
     if (lastToastEntry) openTelescopeObservation(lastToastEntry, false);
   });
   document.getElementById('toastSpeakBtn').addEventListener('click', () => { if (lastToastEntry) audio.playNarration(CODEX_AUDIO[lastToastEntry.audioKey || lastToastEntry.id], true, true); });
+
+  const wireSlider = (id, channel, initVal) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.value = Math.round(initVal * 100);
+    el.addEventListener('input', () => {
+      audio.unlock();
+      audio.setMixerLevel(channel, Number(el.value) / 100);
+    });
+  };
+  wireSlider('brownNoiseSlider', 'brown', audio.brownLevel);
+  wireSlider('musicVolSlider', 'music', audio.musicLevel);
+  wireSlider('vinylSlider', 'vinyl', audio.vinylLevel);
+  wireSlider('chimeVolSlider', 'chimes', audio.chimeLevel);
 
   document.getElementById('lofiBtn').addEventListener('click', () => {
     audio.unlock();
